@@ -1,0 +1,206 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"lota/internal/config"
+	"lota/internal/stream"
+	"lota/web"
+)
+
+func main() {
+	cfg := config.Load()
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	hub := stream.NewHub(ctx, cfg.Brokers, cfg.DemoMode)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(web.IndexHTML)
+	})
+
+	mux.HandleFunc("GET /api/topics", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"topics":        cfg.AllowedTopics,
+			"default_topic": cfg.DefaultTopic,
+			"default_rate":  cfg.DefaultRate,
+			"demo_mode":     cfg.DemoMode,
+		})
+	})
+
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
+
+	mux.HandleFunc("GET /api/stream", func(w http.ResponseWriter, r *http.Request) {
+		handleStream(w, r, cfg, hub)
+	})
+
+	srv := &http.Server{
+		Addr:              cfg.ListenAddr,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	go func() {
+		log.Printf("lota listening on %s (default_topic=%s, demo=%v)", cfg.ListenAddr, cfg.DefaultTopic, cfg.DemoMode)
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("server error: %v", err)
+		}
+	}()
+
+	<-ctx.Done()
+	log.Println("shutting down...")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shutdownCtx)
+}
+
+func handleStream(w http.ResponseWriter, r *http.Request, cfg config.Config, hub *stream.Hub) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+
+	requested := parseRequestedTopics(r.URL.Query().Get("topics"), cfg)
+	if len(requested) == 0 {
+		http.Error(w, "no allowed topics requested", http.StatusBadRequest)
+		return
+	}
+
+	rate := cfg.DefaultRate
+	if rateStr := strings.TrimSpace(r.URL.Query().Get("rate")); rateStr != "" {
+		if parsed, err := strconv.Atoi(rateStr); err == nil && parsed >= 0 {
+			rate = parsed
+		}
+	}
+	filter := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache, no-transform")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	// Send initial banner event.
+	writeSSE(w, "info", fmt.Sprintf(`{"topics":%s,"rate":%d}`, mustJSON(requested), rate))
+	flusher.Flush()
+
+	sub := hub.Subscribe(requested)
+	defer sub.Close()
+
+	// Smooth 100ms token bucket so high-volume streams scroll evenly.
+	const ticksPerSec = 10
+	tick := time.NewTicker(time.Second / ticksPerSec)
+	defer tick.Stop()
+
+	statsTick := time.NewTicker(1 * time.Second)
+	defer statsTick.Stop()
+
+	budget := calcTickBudget(rate, ticksPerSec)
+	var rawPerSec, shownPerSec int
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+
+		case <-tick.C:
+			budget = calcTickBudget(rate, ticksPerSec)
+
+		case <-statsTick.C:
+			writeSSE(w, "stats", fmt.Sprintf(`{"raw_rate":%d,"shown_rate":%d}`, rawPerSec, shownPerSec))
+			flusher.Flush()
+			rawPerSec = 0
+			shownPerSec = 0
+
+		case ev := <-sub.Ch:
+			rawPerSec++
+			if filter != "" && !strings.Contains(ev.Plain, filter) {
+				continue
+			}
+			if rate > 0 {
+				if budget <= 0 {
+					continue
+				}
+				budget--
+			}
+			shownPerSec++
+			writeSSE(w, "log", mustJSON(logPayload{
+				Topic: ev.Topic,
+				TS:    ev.TS.UnixMilli(),
+				ANSI:  ev.ANSI,
+				JSON:  ev.JSON,
+			}))
+			flusher.Flush()
+		}
+	}
+}
+
+// logPayload is the SSE "log" event body. JSON carries the raw record (when it
+// is a JSON object) so the browser can render field and JSON views itself.
+type logPayload struct {
+	Topic string          `json:"t"`
+	TS    int64           `json:"ts"`
+	ANSI  string          `json:"a"`
+	JSON  json.RawMessage `json:"j,omitempty"`
+}
+
+func calcTickBudget(ratePerSec, ticksPerSec int) int {
+	if ratePerSec <= 0 {
+		return 1 << 30
+	}
+	b := ratePerSec / ticksPerSec
+	if b < 1 {
+		b = 1
+	}
+	return b
+}
+
+func parseRequestedTopics(raw string, cfg config.Config) []string {
+	if strings.TrimSpace(raw) == "" {
+		return []string{cfg.DefaultTopic}
+	}
+	parts := strings.Split(raw, ",")
+	seen := make(map[string]struct{}, len(parts))
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" || !cfg.IsTopicAllowed(p) {
+			continue
+		}
+		if _, ok := seen[p]; ok {
+			continue
+		}
+		seen[p] = struct{}{}
+		out = append(out, p)
+	}
+	return out
+}
+
+func writeSSE(w http.ResponseWriter, event, data string) {
+	_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, data)
+}
+
+func mustJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}

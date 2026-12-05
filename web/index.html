@@ -1,0 +1,2045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LOTA · Real-time Log Tail Monitoring</title>
+  <meta name="description" content="Real-time log tail monitoring system by Bach Nguyen" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" />
+  <style>
+    /*
+     * UI colours are derived from the active terminal theme (see applyTheme()).
+     * --bg/--text/--accent/... are set from JS; intermediate tones use color-mix.
+     */
+    :root {
+      --bg: #1b1a17;
+      --text: #d6d0c4;
+      --accent: #e5a04a;
+      --green: #9ab37a;
+      --amber: #dcb062;
+      --red: #d36a4e;
+      --panel: color-mix(in srgb, var(--bg) 90%, var(--text));
+      --surface: color-mix(in srgb, var(--bg) 95%, var(--text));
+      --btn: color-mix(in srgb, var(--bg) 84%, var(--text));
+      --btn-hover: color-mix(in srgb, var(--bg) 74%, var(--text));
+      --border: color-mix(in srgb, var(--bg) 80%, var(--text));
+      --muted: color-mix(in srgb, var(--text) 62%, var(--bg));
+      --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
+      --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      overflow: hidden;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* ================= Toolbar ================= */
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      height: 56px;
+      padding: 0 14px 0 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: relative;
+      z-index: 20;
+      font-size: 12px;
+    }
+    .app.zen .topbar { display: none; }
+
+    .icon {
+      width: 15px;
+      height: 15px;
+      flex: none;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* --- Brand --- */
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: none;
+      min-width: 0;
+    }
+    .logo {
+      width: 10px;
+      height: 18px;
+      flex: none;
+      background: var(--accent);
+    }
+    .brand-text {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+    .brand-name {
+      font-family: var(--mono);
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 3px;
+      white-space: nowrap;
+    }
+    .brand-desc {
+      display: flex;
+      flex-direction: column;
+      padding-left: 11px;
+      border-left: 1px solid var(--border);
+      font-size: 10px;
+      line-height: 1.3;
+      letter-spacing: 0.15px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .brand-desc em {
+      font-style: normal;
+      font-weight: 500;
+      color: color-mix(in srgb, var(--text) 85%, var(--muted));
+    }
+
+    .divider {
+      width: 1px;
+      height: 26px;
+      flex: none;
+      background: var(--border);
+    }
+
+    /* --- Status chip --- */
+    .status-chip {
+      --c: var(--amber);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 24px;
+      padding: 0 10px 0 9px;
+      border-radius: 4px;
+      flex: none;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--c);
+      background: color-mix(in srgb, var(--c) 13%, transparent);
+      border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+      white-space: nowrap;
+    }
+    .status-chip .dot {
+      width: 6px;
+      height: 6px;
+      background: var(--c);
+    }
+    .status-chip.live { --c: var(--green); }
+    .status-chip.live .dot { animation: blink 2s steps(2, jump-none) infinite; }
+    .status-chip.paused { --c: var(--amber); }
+    .status-chip.error { --c: var(--red); }
+    .status-chip.idle { --c: var(--muted); }
+    .status-chip.connecting .dot { animation: blink 0.9s ease-in-out infinite; }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+
+    /* --- Topics: single row, horizontal scroll, faded edge --- */
+    .topics-wrap {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .topic-picker {
+      position: relative;
+      flex: none;
+    }
+    .picker-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 30px;
+      padding: 0 8px 0 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .picker-btn:hover { background: var(--btn); }
+    .picker-btn .count {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 1px 6px;
+      border-radius: 3px;
+      background: var(--btn);
+    }
+    .picker-btn .count b { color: var(--accent); }
+    .picker-btn .chevron { width: 13px; height: 13px; color: var(--muted); transition: transform 0.15s; }
+    .picker-btn[aria-expanded="true"] { border-color: var(--accent); }
+    .picker-btn[aria-expanded="true"]::after { display: none; }
+    .picker-btn[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+
+    .menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 13px);
+      left: 0;
+      width: 280px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+      overflow: hidden;
+      z-index: 30;
+    }
+    .menu.open { display: block; }
+    .menu-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px 8px;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+    }
+    .menu-actions { display: flex; gap: 4px; }
+    .menu-actions button {
+      border: none;
+      background: transparent;
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 3px;
+      cursor: pointer;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+    .menu-actions button:hover { background: var(--accent-soft); }
+    .menu-list {
+      max-height: 320px;
+      overflow-y: auto;
+      padding: 5px;
+    }
+    .menu-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 7px 8px;
+      border: none;
+      border-radius: 3px;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .menu-item:hover, .menu-item:focus-visible { background: var(--btn); outline: none; }
+    .menu-item .check {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      border: 1.5px solid var(--border);
+      border-radius: 2px;
+      color: transparent;
+      transition: all 0.12s;
+    }
+    .menu-item .check .icon { width: 12px; height: 12px; stroke-width: 3; }
+    .menu-item.checked .check {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--bg);
+    }
+    .topics-empty {
+      color: var(--muted);
+      font-size: 12px;
+      font-style: italic;
+      padding-left: 2px;
+      white-space: nowrap;
+    }
+    .topics {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex: 1;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 4px 2px;
+      -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+              mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+    }
+    .topics::-webkit-scrollbar { display: none; }
+    .pill {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      padding: 0 4px 0 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      border-radius: 3px;
+      font-size: 11.5px;
+      font-family: var(--mono);
+      cursor: pointer;
+      transition: color 0.15s, border-color 0.15s, background 0.15s;
+      user-select: none;
+    }
+    .pill::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      background: color-mix(in srgb, var(--muted) 55%, transparent);
+      transition: background 0.15s, box-shadow 0.15s;
+    }
+    .pill:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+    .pill.active {
+      color: var(--text);
+      background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+    }
+    .pill.active::before {
+      background: var(--accent);
+    }
+    .pill .x {
+      display: grid;
+      place-items: center;
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      border: none;
+      border-radius: 2px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .pill .x .icon { width: 12px; height: 12px; }
+    .pill:hover .x { color: var(--text); }
+    .pill .x:hover { background: color-mix(in srgb, var(--red) 25%, transparent); color: var(--red); }
+
+    /* --- Right-hand controls --- */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+    }
+
+    .search {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search .icon {
+      position: absolute;
+      left: 9px;
+      width: 14px;
+      height: 14px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .search kbd {
+      position: absolute;
+      right: 7px;
+      pointer-events: none;
+    }
+    .search input:focus ~ kbd,
+    .search input:not(:placeholder-shown) ~ kbd { display: none; }
+
+    input[type="text"], select {
+      height: 30px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 4px;
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s, width 0.2s;
+    }
+    input[type="text"]::placeholder { color: var(--muted); }
+    input[type="text"]:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: none;
+    }
+    .search input {
+      width: 170px;
+      padding: 0 28px 0 30px;
+    }
+    .search input:focus { width: 230px; }
+    .search input.has-value {
+      border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+    }
+    select {
+      padding: 0 8px;
+      cursor: pointer;
+    }
+    select option {
+      background: var(--panel);
+      color: var(--text);
+    }
+    .rate-select {
+      display: flex;
+      align-items: center;
+      height: 30px;
+      padding-left: 9px;
+      gap: 2px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--muted);
+    }
+    .rate-select:focus-within {
+      border-color: var(--accent);
+      box-shadow: none;
+    }
+    .rate-select select {
+      height: 28px;
+      border: none;
+      background: transparent;
+      box-shadow: none;
+      color: var(--text);
+    }
+
+    /* Icon button group */
+    .btn-group {
+      display: flex;
+      align-items: center;
+      height: 30px;
+      padding: 2px;
+      gap: 2px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+    }
+    .icon-btn {
+      position: relative;
+      display: inline-grid;
+      place-items: center;
+      width: 30px;
+      height: 24px;
+      padding: 0;
+      border: none;
+      border-radius: 3px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .icon-btn:hover { background: var(--btn); color: var(--text); }
+    .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .icon-btn.paused {
+      color: var(--amber);
+      background: color-mix(in srgb, var(--amber) 16%, transparent);
+    }
+    .icon-btn.on {
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .icon-btn .i-play { display: none; }
+    .icon-btn.paused .i-play { display: block; }
+    .icon-btn.paused .i-pause { display: none; }
+
+    /* Tooltip */
+    [data-tip]::after {
+      content: attr(data-tip);
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 50%;
+      transform: translate(-50%, -3px);
+      padding: 5px 8px;
+      border-radius: 3px;
+      background: color-mix(in srgb, var(--panel) 70%, #000);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.12s, transform 0.12s;
+      z-index: 40;
+    }
+    [data-tip]:hover::after {
+      opacity: 1;
+      transform: translate(-50%, 0);
+      transition-delay: 0.35s;
+    }
+    .settings-anchor [data-tip]::after { left: auto; right: 0; transform: translateY(-3px); }
+    .settings-anchor [data-tip]:hover::after { transform: none; }
+    .icon-btn.on::after { display: none; }
+
+    /* Throughput + sparkline */
+    .stats {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 30px;
+      padding: 0 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      white-space: nowrap;
+      cursor: default;
+      position: relative;
+    }
+    .stats canvas {
+      width: 56px;
+      height: 18px;
+      display: block;
+    }
+    .stats .num {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      min-width: 3ch;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .stats .unit {
+      color: var(--muted);
+      font-size: 10.5px;
+    }
+
+    /* Responsive */
+    @media (max-width: 1520px) {
+      .stats canvas { display: none; }
+    }
+    @media (max-width: 1180px) {
+      .brand-desc,
+      .stats canvas, .picker-btn > span:not(.count) { display: none; }
+      .search input { width: 150px; }
+      .search input:focus { width: 180px; }
+    }
+    @media (max-width: 900px) {
+      .topbar {
+        height: auto;
+        flex-wrap: wrap;
+        padding: 8px 12px;
+        row-gap: 8px;
+      }
+      .topics-wrap { order: 3; flex-basis: 100%; }
+      .controls { margin-left: auto; }
+      .divider { display: none; }
+    }
+
+    button.btn {
+      height: 28px;
+      padding: 0 12px;
+      background: var(--btn);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 3px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    button.btn:hover { background: var(--btn-hover); }
+
+    /* ---------- Appearance panel ---------- */
+    .settings-anchor {
+      position: relative;
+    }
+    .settings-panel {
+      display: none;
+      position: absolute;
+      top: calc(100% + 14px);
+      right: -3px;
+      width: 320px;
+      cursor: default;
+      padding: 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+      font-size: 12px;
+    }
+    .settings-panel.open {
+      display: block;
+    }
+    .settings-panel h3 {
+      margin: 0 0 12px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .field label output {
+      color: var(--text);
+      font-family: var(--mono);
+    }
+    .field select {
+      width: 100%;
+    }
+    .field input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+    .swatches {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 3px;
+      padding: 6px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+    }
+    .swatches span {
+      height: 14px;
+      border-radius: 2px;
+    }
+    .font-preview {
+      padding: 8px 10px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .settings-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    /* ---------- Fields panel ---------- */
+    .fields-panel {
+      width: 430px;
+      padding: 0;
+    }
+    .fp-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .fp-head h3 { margin: 0; }
+    .fp-head select { max-width: 230px; height: 28px; font-family: var(--mono); }
+    .fp-body { padding: 10px 14px 12px; }
+    .fp-hint {
+      margin: 0 0 10px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    .fp-hint b { color: var(--text); font-weight: 500; }
+    .fp-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 0 6px;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    .fp-title button {
+      border: none;
+      background: transparent;
+      color: var(--accent);
+      font-family: var(--sans);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0;
+      text-transform: none;
+      padding: 2px 4px;
+      cursor: pointer;
+    }
+    .fp-title button:hover { text-decoration: underline; }
+    .fp-selected {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      min-height: 28px;
+      padding: 4px;
+      margin-bottom: 12px;
+      border: 1px dashed var(--border);
+      border-radius: 3px;
+    }
+    .fp-selected .empty {
+      color: var(--muted);
+      font-size: 11px;
+      padding: 3px 4px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      height: 22px;
+      padding-left: 7px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+      background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+      border-radius: 2px;
+      font-family: var(--mono);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .chip .n { color: var(--accent); margin-right: 6px; font-size: 10px; }
+    .chip button {
+      display: grid;
+      place-items: center;
+      width: 18px;
+      height: 20px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .chip button:hover { color: var(--text); background: var(--btn); }
+    .chip button:disabled { opacity: 0.3; cursor: default; background: transparent; }
+    .chip button .icon { width: 11px; height: 11px; }
+    .fp-search { margin-bottom: 8px; }
+    .fp-search input { width: 100%; }
+    .fp-search input:focus { width: 100%; }
+    .fp-list {
+      max-height: 280px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+    }
+    .fp-row {
+      display: grid;
+      grid-template-columns: 16px minmax(0, 1fr) minmax(0, 0.9fr);
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 6px 8px;
+      border: none;
+      border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+      background: transparent;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .fp-row:last-child { border-bottom: none; }
+    .fp-row:hover { background: var(--btn); }
+    .fp-row .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fp-row .path .parent { color: var(--muted); }
+    .fp-row .sample {
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: right;
+    }
+    .fp-row .check {
+      width: 14px;
+      height: 14px;
+      display: grid;
+      place-items: center;
+      border: 1.5px solid var(--border);
+      border-radius: 2px;
+      color: transparent;
+    }
+    .fp-row .check .icon { width: 11px; height: 11px; stroke-width: 3; }
+    .fp-row.checked .check { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+    .fp-row.custom .sample { font-style: italic; }
+    .fp-empty {
+      padding: 18px 10px;
+      color: var(--muted);
+      font-size: 11.5px;
+      text-align: center;
+    }
+
+    kbd {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 1px 4px;
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      background: var(--surface);
+    }
+
+    .terminal-wrap {
+      position: relative;
+      flex: 1;
+      padding: 8px 12px;
+      background: var(--bg);
+      overflow: hidden;
+    }
+
+    #terminal {
+      width: 100%;
+      height: 100%;
+    }
+
+    .zen-exit {
+      display: none;
+      position: fixed;
+      top: 12px;
+      right: 16px;
+      z-index: 50;
+      background: color-mix(in srgb, var(--panel) 85%, transparent);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 3px;
+      font-size: 12px;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+    .app.zen .zen-exit {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="topbar">
+      <div class="brand" title="Real-time log tail monitoring system by Bach Nguyen">
+        <div class="logo" aria-hidden="true"></div>
+        <div class="brand-text">
+          <span class="brand-name">LOTA</span>
+          <span class="brand-desc" aria-label="Real-time log tail monitoring system by Bach Nguyen">
+            <span>Real-time log tail monitoring</span>
+            <span>system by <em>Bach Nguyen</em></span>
+          </span>
+        </div>
+      </div>
+
+      <span id="statusChip" class="status-chip connecting" role="status">
+        <span class="dot"></span><span id="statusText">Connecting</span>
+      </span>
+
+      <div class="divider"></div>
+
+      <div class="topics-wrap">
+        <div class="topic-picker">
+          <button id="topicPickerBtn" class="picker-btn" type="button" aria-haspopup="true" aria-expanded="false" data-tip="Select topics">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 3 3 7.5 12 12l9-4.5z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
+            <span>Topics</span>
+            <span class="count"><b id="topicCount">0</b>/<span id="topicTotal">0</span></span>
+            <svg class="icon chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div id="topicMenu" class="menu" role="menu" aria-label="Topic list">
+            <div class="menu-head">
+              <span>Available topics</span>
+              <span class="menu-actions">
+                <button id="topicAllBtn" type="button">All</button>
+                <button id="topicNoneBtn" type="button">None</button>
+              </span>
+            </div>
+            <div id="topicList" class="menu-list"></div>
+          </div>
+        </div>
+        <div id="topicsBar" class="topics"></div>
+      </div>
+
+      <div class="controls">
+        <label class="search">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="filterInput" type="text" placeholder="Filter any value…" aria-label="Filter logs" autocomplete="off" spellcheck="false" />
+          <kbd>/</kbd>
+        </label>
+
+        <label class="rate-select" data-tip="Max display rate">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 14l4-4"/><path d="M3.3 19a9 9 0 1 1 17.4 0"/></svg>
+          <select id="rateSelect" aria-label="Max display rate">
+            <option value="20">20/s</option>
+            <option value="60" selected>60/s</option>
+            <option value="150">150/s</option>
+            <option value="0">No limit</option>
+          </select>
+        </label>
+
+        <label class="rate-select" data-tip="Log view · V">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>
+          <select id="viewSelect" aria-label="Log view">
+            <option value="formatted">Formatted</option>
+            <option value="fields">Fields</option>
+            <option value="json">JSON</option>
+            <option value="pretty">JSON pretty</option>
+          </select>
+        </label>
+
+        <div class="btn-group" role="toolbar" aria-label="Controls">
+          <button id="pauseBtn" class="icon-btn" type="button" data-tip="Pause · Space" aria-label="Pause">
+            <svg class="icon i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+            <svg class="icon i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>
+          </button>
+          <button id="clearBtn" class="icon-btn" type="button" data-tip="Clear screen · C" aria-label="Clear screen">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></svg>
+          </button>
+          <button id="zenBtn" class="icon-btn" type="button" data-tip="Presentation mode · F" aria-label="Presentation mode">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+          </button>
+          <div class="settings-anchor">
+            <button id="fieldsBtn" class="icon-btn" type="button" data-tip="Fields · S" aria-label="Field selection" aria-expanded="false">
+              <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M9 4v16M15 4v16"/></svg>
+            </button>
+            <div id="fieldsPanel" class="settings-panel fields-panel" role="dialog" aria-label="Field selection">
+              <div class="fp-head">
+                <h3>Fields</h3>
+                <select id="fieldsTopicSelect" aria-label="Topic"></select>
+              </div>
+              <div class="fp-body">
+                <p class="fp-hint">Pick the fields to watch for this topic. Used by the <b>Fields</b>, <b>JSON</b> and <b>JSON pretty</b> views; with nothing picked, every field is shown.</p>
+                <div class="fp-title">
+                  <span>Selected · <span id="selCount">0</span></span>
+                  <button id="fieldsClearBtn" type="button">Clear</button>
+                </div>
+                <div id="selectedFields" class="fp-selected"></div>
+                <label class="search fp-search">
+                  <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input id="fieldSearch" type="text" placeholder="Search, or type a path like extra.host + Enter" autocomplete="off" spellcheck="false" />
+                </label>
+                <div class="fp-title">
+                  <span>Discovered · <span id="discCount">0</span></span>
+                  <button id="fieldsAllBtn" type="button">Select all</button>
+                </div>
+                <div id="fieldList" class="fp-list"></div>
+              </div>
+            </div>
+          </div>
+          <div class="settings-anchor">
+            <button id="settingsBtn" class="icon-btn" type="button" data-tip="Appearance · T" aria-label="Appearance settings" aria-expanded="false">
+              <svg class="icon" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1 0 1.7-.8 1.7-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.8-1.7 1.7-1.7h2A5.5 5.5 0 0 0 22 11 9.8 9.8 0 0 0 12 2z"/></svg>
+            </button>
+          <div id="settingsPanel" class="settings-panel" role="dialog" aria-label="Appearance settings">
+            <h3>Appearance</h3>
+
+            <div class="field">
+              <label for="themeSelect">Theme</label>
+              <select id="themeSelect"></select>
+              <div id="themeSwatches" class="swatches"></div>
+            </div>
+
+            <div class="field">
+              <label for="fontSelect">Font</label>
+              <select id="fontSelect"></select>
+              <div id="fontPreview" class="font-preview">200 GET /api/v1/sign 0.012s  0O 1lI {}[] =&gt; !=</div>
+            </div>
+
+            <div class="field">
+              <label for="fontSizeInput">Font size <output id="fontSizeOut"></output></label>
+              <input id="fontSizeInput" type="range" min="9" max="28" step="1" />
+            </div>
+
+            <div class="field">
+              <label for="lineHeightInput">Line height <output id="lineHeightOut"></output></label>
+              <input id="lineHeightInput" type="range" min="1" max="1.8" step="0.05" />
+            </div>
+
+            <div class="settings-footer">
+              <span><kbd>+</kbd> <kbd>-</kbd> size · <kbd>0</kbd> reset</span>
+              <button id="resetAppearanceBtn" class="btn" type="button">Reset</button>
+            </div>
+          </div>
+          </div>
+        </div>
+
+        <div id="statsBox" class="stats" data-tip="Topic throughput (msg/s)">
+          <canvas id="sparkline" width="112" height="36" aria-hidden="true"></canvas>
+          <span id="rateStat" class="num">0</span><span class="unit">msg/s</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="terminal-wrap">
+      <div id="terminal"></div>
+    </main>
+
+    <button id="zenExitBtn" class="zen-exit">Exit presentation (Esc)</button>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-webgl@0.18.0/lib/addon-webgl.min.js"></script>
+  <script>
+    // ================================================================
+    // Themes (popular dark schemes, as shipped with Tabby)
+    // Colour order: black red green yellow blue magenta cyan white,
+    //               followed by the 8 bright variants.
+    // ================================================================
+    function scheme(name, background, foreground, ansi) {
+      const keys = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+        "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite"];
+      const t = { name, background, foreground, cursor: background, selectionBackground: foreground + "40" };
+      keys.forEach((k, i) => { t[k] = ansi[i]; });
+      return t;
+    }
+
+    const THEMES = {
+      "lota": { ...scheme("LOTA Graphite (default)", "#1b1a17", "#d6d0c4", [
+        "#2a2824", "#d36a4e", "#9ab37a", "#dcb062", "#7c9cb8", "#b58aa5", "#7fae9f", "#cfc8ba",
+        "#77716a", "#e5826a", "#b0c88f", "#ebc57c", "#97b3cc", "#c9a2bb", "#98c4b5", "#f1ebdf"]), accent: "#e5a04a" },
+      "tabby": scheme("Tabby Default", "#171717", "#cacaca", [
+        "#000000", "#ff615a", "#b1e969", "#ebd99c", "#5da9f6", "#e86aff", "#82fff7", "#dedacf",
+        "#5b5b5b", "#f58c80", "#ddf88f", "#eee5b2", "#a5c7ff", "#ddaaff", "#b7fff9", "#ffffff"]),
+      "dracula": scheme("Dracula", "#282a36", "#f8f8f2", [
+        "#21222c", "#ff5555", "#50fa7b", "#f1fa8c", "#bd93f9", "#ff79c6", "#8be9fd", "#f8f8f2",
+        "#6272a4", "#ff6e6e", "#69ff94", "#ffffa5", "#d6acff", "#ff92df", "#a4ffff", "#ffffff"]),
+      "one-dark": scheme("One Dark", "#282c34", "#abb2bf", [
+        "#3f4451", "#e06c75", "#98c379", "#e5c07b", "#61afef", "#c678dd", "#56b6c2", "#d7dae0",
+        "#5c6370", "#ef7d86", "#a5e075", "#f0cb85", "#4dc4ff", "#de73ff", "#4cd1e0", "#ffffff"]),
+      "monokai": scheme("Monokai", "#272822", "#f8f8f2", [
+        "#3e3d32", "#f92672", "#a6e22e", "#f4bf75", "#66d9ef", "#ae81ff", "#a1efe4", "#f8f8f2",
+        "#75715e", "#ff4f8b", "#b8f040", "#ffd580", "#82e5f8", "#c29dff", "#b5f5ec", "#f9f8f5"]),
+      "nord": scheme("Nord", "#2e3440", "#d8dee9", [
+        "#3b4252", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#88c0d0", "#e5e9f0",
+        "#616e88", "#d08770", "#a3be8c", "#ebcb8b", "#5e81ac", "#b48ead", "#8fbcbb", "#eceff4"]),
+      "solarized-dark": scheme("Solarized Dark", "#002b36", "#93a1a1", [
+        "#073642", "#dc322f", "#859900", "#b58900", "#268bd2", "#d33682", "#2aa198", "#eee8d5",
+        "#586e75", "#cb4b16", "#9cb300", "#d4a000", "#4aa3e8", "#6c71c4", "#35c4b8", "#fdf6e3"]),
+      "gruvbox-dark": scheme("Gruvbox Dark", "#282828", "#ebdbb2", [
+        "#3c3836", "#cc241d", "#98971a", "#d79921", "#458588", "#b16286", "#689d6a", "#a89984",
+        "#928374", "#fb4934", "#b8bb26", "#fabd2f", "#83a598", "#d3869b", "#8ec07c", "#fbf1c7"]),
+      "tokyo-night": scheme("Tokyo Night", "#1a1b26", "#c0caf5", [
+        "#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#a9b1d6",
+        "#565f89", "#ff899d", "#9fe044", "#faba4a", "#8db0ff", "#c7a9ff", "#a4daff", "#c0caf5"]),
+      "catppuccin-mocha": scheme("Catppuccin Mocha", "#1e1e2e", "#cdd6f4", [
+        "#45475a", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#bac2de",
+        "#6c7086", "#f37799", "#89d88b", "#ebd391", "#74a8fc", "#f2aede", "#6bd7ca", "#a6adc8"]),
+      "github-dark": scheme("GitHub Dark", "#0d1117", "#c9d1d9", [
+        "#484f58", "#ff7b72", "#3fb950", "#d29922", "#58a6ff", "#bc8cff", "#39c5cf", "#b1bac4",
+        "#6e7681", "#ffa198", "#56d364", "#e3b341", "#79c0ff", "#d2a8ff", "#56d4dd", "#f0f6fc"]),
+      "material": scheme("Material", "#263238", "#eeffff", [
+        "#37474f", "#ff5370", "#c3e88d", "#ffcb6b", "#82aaff", "#c792ea", "#89ddff", "#eeffff",
+        "#546e7a", "#ff6e85", "#d4f0a8", "#ffd88f", "#9cbcff", "#d5a8f0", "#a8e6ff", "#ffffff"]),
+      "night-owl": scheme("Night Owl", "#011627", "#d6deeb", [
+        "#0b2942", "#ef5350", "#22da6e", "#addb67", "#82aaff", "#c792ea", "#21c7a8", "#ffffff",
+        "#637777", "#ef5350", "#22da6e", "#ffeb95", "#82aaff", "#c792ea", "#7fdbca", "#ffffff"]),
+      "ayu-dark": scheme("Ayu Dark", "#0b0e14", "#bfbdb6", [
+        "#1e232b", "#ea6c73", "#7fd962", "#f9af4f", "#53bdfa", "#cda1fa", "#90e1c6", "#c7c7c7",
+        "#686868", "#f07178", "#aad94c", "#ffb454", "#59c2ff", "#d2a6ff", "#95e6cb", "#ffffff"]),
+      "cobalt2": scheme("Cobalt2", "#193549", "#ffffff", [
+        "#0d2436", "#ff0000", "#38de21", "#ffe50a", "#1460d2", "#ff005d", "#00bbbb", "#bbbbbb",
+        "#5b7a95", "#f40e17", "#3bd01d", "#edc809", "#5f9bff", "#ff55ff", "#6ae3fa", "#ffffff"]),
+      "tomorrow-night": scheme("Tomorrow Night", "#1d1f21", "#c5c8c6", [
+        "#282a2e", "#cc6666", "#b5bd68", "#f0c674", "#81a2be", "#b294bb", "#8abeb7", "#c5c8c6",
+        "#666666", "#d54e53", "#b9ca4a", "#e7c547", "#7aa6da", "#c397d8", "#70c0b1", "#eaeaea"]),
+    };
+
+    // ================================================================
+    // Fonts. `google` = Google Fonts family name (loaded lazily on selection).
+    // ================================================================
+    const FONTS = {
+      "ibm-plex-mono": { name: "IBM Plex Mono", google: "IBM Plex Mono" },
+      "jetbrains-mono": { name: "JetBrains Mono", google: "JetBrains Mono" },
+      "fira-code": { name: "Fira Code", google: "Fira Code" },
+      "source-code-pro": { name: "Source Code Pro", google: "Source Code Pro" },
+      "roboto-mono": { name: "Roboto Mono", google: "Roboto Mono" },
+      "ubuntu-mono": { name: "Ubuntu Mono", google: "Ubuntu Mono" },
+      "inconsolata": { name: "Inconsolata", google: "Inconsolata" },
+      "geist-mono": { name: "Geist Mono", google: "Geist Mono" },
+      "red-hat-mono": { name: "Red Hat Mono", google: "Red Hat Mono" },
+      "noto-sans-mono": { name: "Noto Sans Mono", google: "Noto Sans Mono" },
+      "space-mono": { name: "Space Mono", google: "Space Mono" },
+      "system": { name: "System default", google: null },
+    };
+    const FALLBACK_FONTS = 'Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
+
+    const DEFAULT_APPEARANCE = { theme: "lota", font: "ibm-plex-mono", fontSize: 13, lineHeight: 1.3 };
+    const STORAGE_KEY = "lota.appearance";
+
+    function loadAppearance() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+        const a = { ...DEFAULT_APPEARANCE, ...saved };
+        if (!THEMES[a.theme]) a.theme = DEFAULT_APPEARANCE.theme;
+        if (!FONTS[a.font]) a.font = DEFAULT_APPEARANCE.font;
+        a.fontSize = clamp(Number(a.fontSize) || DEFAULT_APPEARANCE.fontSize, 9, 28);
+        a.lineHeight = clamp(Number(a.lineHeight) || DEFAULT_APPEARANCE.lineHeight, 1, 1.8);
+        return a;
+      } catch (_) {
+        return { ...DEFAULT_APPEARANCE };
+      }
+    }
+
+    function saveAppearance() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appearance)); } catch (_) {}
+    }
+
+    function clamp(v, min, max) {
+      return Math.min(max, Math.max(min, v));
+    }
+
+    function fontStack(fontKey) {
+      const f = FONTS[fontKey];
+      return f.google ? `"${f.google}", ${FALLBACK_FONTS}` : `ui-monospace, SFMono-Regular, ${FALLBACK_FONTS}`;
+    }
+
+    const loadedFontLinks = new Set();
+    async function ensureFontLoaded(fontKey) {
+      const f = FONTS[fontKey];
+      if (!f || !f.google) return;
+      if (!loadedFontLinks.has(fontKey)) {
+        loadedFontLinks.add(fontKey);
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = "https://fonts.googleapis.com/css2?family=" +
+          encodeURIComponent(f.google).replace(/%20/g, "+") + ":wght@400;700&display=swap";
+        await new Promise((resolve) => {
+          link.onload = resolve;
+          link.onerror = resolve;
+          document.head.appendChild(link);
+        });
+      }
+      try {
+        await Promise.all([
+          document.fonts.load(`400 16px "${f.google}"`),
+          document.fonts.load(`700 16px "${f.google}"`),
+        ]);
+      } catch (_) {
+        // Font failed to load (offline...) -> browser uses the fallback stack.
+      }
+    }
+
+    let appearance = loadAppearance();
+
+    // ================================================================
+    // DOM
+    // ================================================================
+    const appEl = document.getElementById("app");
+    const statusChip = document.getElementById("statusChip");
+    const statusText = document.getElementById("statusText");
+    const topicCount = document.getElementById("topicCount");
+    const statsBox = document.getElementById("statsBox");
+    const sparkCanvas = document.getElementById("sparkline");
+    const topicsBar = document.getElementById("topicsBar");
+    const filterInput = document.getElementById("filterInput");
+    const rateSelect = document.getElementById("rateSelect");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const zenBtn = document.getElementById("zenBtn");
+    const zenExitBtn = document.getElementById("zenExitBtn");
+    const rateStat = document.getElementById("rateStat");
+    const settingsBtn = document.getElementById("settingsBtn");
+    const settingsPanel = document.getElementById("settingsPanel");
+    const themeSelect = document.getElementById("themeSelect");
+    const themeSwatches = document.getElementById("themeSwatches");
+    const fontSelect = document.getElementById("fontSelect");
+    const fontPreview = document.getElementById("fontPreview");
+    const fontSizeInput = document.getElementById("fontSizeInput");
+    const fontSizeOut = document.getElementById("fontSizeOut");
+    const lineHeightInput = document.getElementById("lineHeightInput");
+    const lineHeightOut = document.getElementById("lineHeightOut");
+    const resetAppearanceBtn = document.getElementById("resetAppearanceBtn");
+
+    const term = new Terminal({
+      disableStdin: true,
+      cursorBlink: false,
+      cursorStyle: "underline",
+      convertEol: true,
+      scrollback: 4000,
+      fontSize: appearance.fontSize,
+      lineHeight: appearance.lineHeight,
+      fontFamily: fontStack(appearance.font),
+      theme: THEMES[appearance.theme],
+    });
+
+    const fitAddon = new FitAddon.FitAddon();
+    term.loadAddon(fitAddon);
+    term.open(document.getElementById("terminal"));
+
+    try {
+      const webglAddon = new WebglAddon.WebglAddon();
+      term.loadAddon(webglAddon);
+    } catch (_) {
+      // Fallback gracefully to default renderer if WebGL is unavailable.
+    }
+    fitAddon.fit();
+    window.addEventListener("resize", () => fitAddon.fit());
+
+    // ================================================================
+    // Apply appearance
+    // ================================================================
+    function applyTheme(key) {
+      const t = THEMES[key];
+      term.options.theme = t;
+      const root = document.documentElement.style;
+      root.setProperty("--bg", t.background);
+      root.setProperty("--text", t.foreground);
+      root.setProperty("--accent", t.accent || t.brightBlue);
+      root.setProperty("--green", t.green);
+      root.setProperty("--amber", t.yellow);
+      root.setProperty("--red", t.red);
+
+      themeSwatches.style.background = t.background;
+      themeSwatches.innerHTML = "";
+      ["red", "green", "yellow", "blue", "magenta", "cyan", "white", "brightBlack"].forEach((c) => {
+        const s = document.createElement("span");
+        s.style.background = t[c];
+        s.title = c;
+        themeSwatches.appendChild(s);
+      });
+    }
+
+    let fontApplyToken = 0;
+    async function applyFont(key) {
+      const token = ++fontApplyToken;
+      fontPreview.style.fontFamily = fontStack(key);
+      await ensureFontLoaded(key);
+      if (token !== fontApplyToken) return; // User picked another font while this one was loading.
+      term.options.fontFamily = fontStack(key);
+      refreshTerminalMetrics();
+    }
+
+    function applyFontSize(size) {
+      term.options.fontSize = size;
+      fontSizeOut.textContent = size + "px";
+      fontSizeInput.value = size;
+      refreshTerminalMetrics();
+    }
+
+    function applyLineHeight(lh) {
+      term.options.lineHeight = lh;
+      lineHeightOut.textContent = lh.toFixed(2);
+      lineHeightInput.value = lh;
+      refreshTerminalMetrics();
+    }
+
+    function refreshTerminalMetrics() {
+      // The WebGL renderer caches glyphs per font/size -> clear the atlas to redraw crisply.
+      if (typeof term.clearTextureAtlas === "function") term.clearTextureAtlas();
+      requestAnimationFrame(() => fitAddon.fit());
+    }
+
+    function applyAppearance() {
+      themeSelect.value = appearance.theme;
+      fontSelect.value = appearance.font;
+      applyTheme(appearance.theme);
+      applyFontSize(appearance.fontSize);
+      applyLineHeight(appearance.lineHeight);
+      applyFont(appearance.font);
+    }
+
+    function setAppearance(patch) {
+      appearance = { ...appearance, ...patch };
+      saveAppearance();
+      if ("theme" in patch) {
+        applyTheme(appearance.theme);
+        drawSparkline();
+      }
+      if ("font" in patch) applyFont(appearance.font);
+      if ("fontSize" in patch) applyFontSize(appearance.fontSize);
+      if ("lineHeight" in patch) applyLineHeight(appearance.lineHeight);
+    }
+
+    function changeFontSize(delta) {
+      setAppearance({ fontSize: clamp(appearance.fontSize + delta, 9, 28) });
+    }
+
+    // Populate selects
+    Object.entries(THEMES).forEach(([key, t]) => themeSelect.add(new Option(t.name, key)));
+    Object.entries(FONTS).forEach(([key, f]) => fontSelect.add(new Option(f.name, key)));
+
+    themeSelect.addEventListener("change", () => setAppearance({ theme: themeSelect.value }));
+    fontSelect.addEventListener("change", () => setAppearance({ font: fontSelect.value }));
+    fontSizeInput.addEventListener("input", () => setAppearance({ fontSize: Number(fontSizeInput.value) }));
+    lineHeightInput.addEventListener("input", () => setAppearance({ lineHeight: Number(lineHeightInput.value) }));
+    resetAppearanceBtn.addEventListener("click", () => {
+      appearance = { ...DEFAULT_APPEARANCE };
+      saveAppearance();
+      applyAppearance();
+    });
+
+    function toggleSettings(force) {
+      const open = force !== undefined ? force : !settingsPanel.classList.contains("open");
+      settingsPanel.classList.toggle("open", open);
+      if (open) {
+        toggleTopicMenu(false);
+        toggleFields(false);
+      }
+      settingsBtn.classList.toggle("on", open);
+      settingsBtn.setAttribute("aria-expanded", String(open));
+    }
+    settingsBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleSettings();
+    });
+    document.addEventListener("mousedown", (e) => {
+      if (!settingsPanel.classList.contains("open")) return;
+      if (settingsPanel.contains(e.target) || settingsBtn.contains(e.target)) return;
+      toggleSettings(false);
+    });
+
+    applyAppearance();
+
+    // ================================================================
+    // Stream
+    // ================================================================
+    let selectedTopics = new Set();
+    let paused = false;
+    let eventSource = null;
+    let filterDebounce = null;
+
+    const STATUS_LABELS = {
+      connecting: "Connecting",
+      live: "Live",
+      paused: "Paused",
+      error: "Disconnected",
+      idle: "No topic",
+    };
+    function setStatus(state) {
+      statusChip.className = "status-chip " + state;
+      statusText.textContent = STATUS_LABELS[state] || state;
+    }
+
+    // ---- Throughput sparkline (last 60 seconds) ----
+    const rateHistory = [];
+    function drawSparkline() {
+      const ctx = sparkCanvas.getContext("2d");
+      const w = sparkCanvas.width, h = sparkCanvas.height, pad = 3;
+      ctx.clearRect(0, 0, w, h);
+      if (rateHistory.length < 2) return;
+      const color = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#38bdf8";
+      const max = Math.max(1, ...rateHistory) * 1.15;
+      const step = (w - pad * 2) / 59;
+      const x0 = w - pad - step * (rateHistory.length - 1);
+      const pts = rateHistory.map((v, i) => [x0 + i * step, h - pad - (v / max) * (h - pad * 2)]);
+
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--border").trim() || "#333";
+      ctx.fillRect(pad, h - pad, w - pad * 2, 1);
+
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => {
+        if (i === 0) ctx.moveTo(x, y);
+        else {
+          ctx.lineTo(x, pts[i - 1][1]);
+          ctx.lineTo(x, y);
+        }
+      });
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.lineJoin = "miter";
+      ctx.stroke();
+    }
+    function pushRate(raw, shown) {
+      rateHistory.push(raw);
+      if (rateHistory.length > 60) rateHistory.shift();
+      rateStat.textContent = raw;
+      const peak = Math.max(...rateHistory);
+      statsBox.dataset.tip = `Topic: ${raw} msg/s · Displayed: ${shown}/s · 60s peak: ${peak}`;
+      drawSparkline();
+    }
+
+    // ---- Topics: dropdown picker + pills for active topics ----
+    const topicPickerBtn = document.getElementById("topicPickerBtn");
+    const topicMenu = document.getElementById("topicMenu");
+    const topicList = document.getElementById("topicList");
+    const topicTotal = document.getElementById("topicTotal");
+    const ICON_CHECK = '<svg class="icon" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+    const ICON_X = '<svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+    let allTopics = [];
+    let connectDebounce = null;
+
+    function scheduleConnect(delay = 250) {
+      clearTimeout(connectDebounce);
+      connectDebounce = setTimeout(connect, delay);
+    }
+
+    function setTopicSelected(topic, on) {
+      if (on) selectedTopics.add(topic);
+      else selectedTopics.delete(topic);
+      renderTopics();
+      scheduleConnect();
+      if (fieldsPanel.classList.contains("open")) renderFieldsPanel();
+    }
+
+    function renderTopics() {
+      topicCount.textContent = selectedTopics.size;
+      topicTotal.textContent = allTopics.length;
+
+      topicsBar.innerHTML = "";
+      const active = allTopics.filter((t) => selectedTopics.has(t));
+      if (active.length === 0) {
+        const empty = document.createElement("span");
+        empty.className = "topics-empty";
+        empty.textContent = "No topic selected";
+        topicsBar.appendChild(empty);
+      }
+      active.forEach((topic) => {
+        const pill = document.createElement("span");
+        pill.className = "pill active";
+        pill.title = topic;
+        pill.append(topic);
+        const x = document.createElement("button");
+        x.type = "button";
+        x.className = "x";
+        x.innerHTML = ICON_X;
+        x.setAttribute("aria-label", "Remove topic " + topic);
+        x.addEventListener("click", () => setTopicSelected(topic, false));
+        pill.appendChild(x);
+        topicsBar.appendChild(pill);
+      });
+
+      topicList.innerHTML = "";
+      allTopics.forEach((topic) => {
+        const on = selectedTopics.has(topic);
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "menu-item" + (on ? " checked" : "");
+        item.setAttribute("role", "menuitemcheckbox");
+        item.setAttribute("aria-checked", String(on));
+        item.innerHTML = '<span class="check">' + ICON_CHECK + "</span>";
+        item.append(topic);
+        item.addEventListener("click", () => setTopicSelected(topic, !selectedTopics.has(topic)));
+        topicList.appendChild(item);
+      });
+    }
+
+    function toggleTopicMenu(force) {
+      const open = force !== undefined ? force : !topicMenu.classList.contains("open");
+      topicMenu.classList.toggle("open", open);
+      topicPickerBtn.setAttribute("aria-expanded", String(open));
+      if (open) {
+        toggleSettings(false);
+        toggleFields(false);
+      }
+    }
+    topicPickerBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleTopicMenu();
+    });
+    document.getElementById("topicAllBtn").addEventListener("click", () => {
+      allTopics.forEach((t) => selectedTopics.add(t));
+      renderTopics();
+      scheduleConnect();
+    });
+    document.getElementById("topicNoneBtn").addEventListener("click", () => {
+      selectedTopics.clear();
+      renderTopics();
+      scheduleConnect();
+    });
+    document.addEventListener("mousedown", (e) => {
+      if (!topicMenu.classList.contains("open")) return;
+      if (topicMenu.contains(e.target) || topicPickerBtn.contains(e.target)) return;
+      toggleTopicMenu(false);
+    });
+
+    // ================================================================
+    // Views & field selection
+    //   Records keep their parsed JSON so the view can be switched (and
+    //   fields re-picked) at any time and the recent history re-rendered.
+    // ================================================================
+    const VIEWS = { formatted: "Formatted", fields: "Fields", json: "JSON", pretty: "JSON pretty" };
+    const VIEW_KEY = "lota.view";
+    const FIELDS_KEY = "lota.fields";
+    const MAX_RECORDS = 1500;
+    const AUTO_FIELDS = 8;
+
+    const viewSelect = document.getElementById("viewSelect");
+    const fieldsBtn = document.getElementById("fieldsBtn");
+    const fieldsPanel = document.getElementById("fieldsPanel");
+    const fieldsTopicSelect = document.getElementById("fieldsTopicSelect");
+    const selectedFieldsEl = document.getElementById("selectedFields");
+    const fieldSearch = document.getElementById("fieldSearch");
+    const fieldList = document.getElementById("fieldList");
+    const selCount = document.getElementById("selCount");
+    const discCount = document.getElementById("discCount");
+
+    let view = VIEWS[localStorage.getItem(VIEW_KEY)] ? localStorage.getItem(VIEW_KEY) : "formatted";
+    let fieldSel = {};
+    try { fieldSel = JSON.parse(localStorage.getItem(FIELDS_KEY) || "{}") || {}; } catch (_) {}
+    const records = [];
+    const discovered = new Map(); // topic -> Map(path -> { count, sample })
+    const discoverSeen = new Map(); // topic -> records inspected
+    const colWidths = new Map(); // `${topic}|${path}` -> width (Fields view alignment)
+    let topicPad = 13;
+    let fieldsTopic = "";
+    let fieldsDirty = false;
+
+    const R = "\x1b[0m";
+    const C = {
+      dim: "\x1b[90m", key: "\x1b[34m", str: "\x1b[32m", num: "\x1b[33m",
+      bool: "\x1b[35m", nul: "\x1b[90m", text: "\x1b[37m", ip: "\x1b[36m",
+    };
+
+    function saveFieldSel() {
+      try { localStorage.setItem(FIELDS_KEY, JSON.stringify(fieldSel)); } catch (_) {}
+    }
+
+    // --- JSON helpers ---
+    function flatten(obj, prefix, out, depth) {
+      for (const [k, v] of Object.entries(obj)) {
+        const p = prefix ? prefix + "." + k : k;
+        if (v && typeof v === "object" && !Array.isArray(v) && depth < 4 && Object.keys(v).length) {
+          flatten(v, p, out, depth + 1);
+        } else {
+          out.push([p, v]);
+        }
+      }
+      return out;
+    }
+
+    function getPath(obj, path) {
+      if (Object.prototype.hasOwnProperty.call(obj, path)) return obj[path];
+      let cur = obj;
+      for (const part of path.split(".")) {
+        if (cur === null || typeof cur !== "object" || !(part in cur)) return undefined;
+        cur = cur[part];
+      }
+      return cur;
+    }
+
+    function discover(rec) {
+      if (!rec.obj) return;
+      const n = (discoverSeen.get(rec.topic) || 0) + 1;
+      discoverSeen.set(rec.topic, n);
+      if (n > 200 && n % 25 !== 0) return; // sample once warmed up
+      let map = discovered.get(rec.topic);
+      if (!map) discovered.set(rec.topic, (map = new Map()));
+      for (const [path, v] of flatten(rec.obj, "", [], 0)) {
+        let d = map.get(path);
+        if (!d) {
+          if (map.size >= 400) continue;
+          map.set(path, (d = { count: 0, sample: v }));
+          fieldsDirty = true;
+        }
+        d.count++;
+        if (v !== null && v !== "") d.sample = v;
+      }
+    }
+
+    function fieldsFor(topic) {
+      const sel = fieldSel[topic];
+      return sel && sel.length ? sel : null;
+    }
+
+    // --- Rendering ---
+    function topicColor(topic) {
+      if (topic === "vgca_ads_logs") return "\x1b[1;35m";
+      if (topic.startsWith("va.nginx.")) return "\x1b[1;36m";
+      if (topic === "service_status") return "\x1b[1;34m";
+      return "\x1b[1;33m";
+    }
+
+    function prefix(rec) {
+      const d = new Date(rec.ts);
+      const p2 = (n) => String(n).padStart(2, "0");
+      const t = `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, "0")}`;
+      return `${C.dim}${t}${R} ${topicColor(rec.topic)}[${rec.topic.padEnd(topicPad)}]${R} `;
+    }
+
+    function plainValue(v) {
+      if (v === undefined) return "–";
+      if (v === null) return "null";
+      if (typeof v === "object") return JSON.stringify(v);
+      return String(v).replace(/[\r\n]+/g, " ");
+    }
+
+    function colorValue(path, v, text) {
+      const leaf = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+      if (v === undefined || v === null) return C.nul + text + R;
+      const n = typeof v === "number" ? v : (/^\d{3}$/.test(String(v)) ? Number(v) : NaN);
+      if (/status|code/.test(leaf) && n >= 100 && n < 600) {
+        const c = n >= 500 ? "\x1b[1;31m" : n >= 400 ? "\x1b[1;33m" : n >= 300 ? "\x1b[33m" : "\x1b[1;32m";
+        return c + text + R;
+      }
+      if (/level|severity/.test(leaf) && typeof v === "string") {
+        const l = v.toLowerCase();
+        const c = /err|fatal|crit|panic/.test(l) ? "\x1b[1;31m" : /warn/.test(l) ? "\x1b[1;33m" : /debug|trace/.test(l) ? C.dim : "\x1b[32m";
+        return c + text + R;
+      }
+      if (typeof v === "boolean") return C.bool + text + R;
+      if (typeof v === "number") return C.num + text + R;
+      if (typeof v === "string" && /^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(v)) return C.ip + text + R;
+      return C.text + text + R;
+    }
+
+    function renderFields(rec) {
+      const paths = fieldsFor(rec.topic)
+        || flatten(rec.obj, "", [], 0).map(([p]) => p).filter((p) => p !== "timestamp").slice(0, AUTO_FIELDS);
+      const parts = paths.map((path, i) => {
+        const v = getPath(rec.obj, path);
+        let text = plainValue(v);
+        if (text.length > 64) text = text.slice(0, 63) + "…";
+        const key = rec.topic + "|" + path;
+        const w = Math.min(40, Math.max(colWidths.get(key) || 0, text.length));
+        colWidths.set(key, w);
+        const padded = i === paths.length - 1 ? text : text.padEnd(w);
+        return `${C.dim}${path}=${R}${colorValue(path, v, padded)}`;
+      });
+      return prefix(rec) + parts.join("  ");
+    }
+
+    function hlJSON(v, pretty, ind) {
+      if (v === null) return C.nul + "null" + R;
+      switch (typeof v) {
+        case "string": return C.str + JSON.stringify(v) + R;
+        case "number": return C.num + String(v) + R;
+        case "boolean": return C.bool + String(v) + R;
+      }
+      const isArr = Array.isArray(v);
+      const entries = isArr ? v.map((x) => [null, x]) : Object.entries(v);
+      const open = C.dim + (isArr ? "[" : "{") + R;
+      const close = C.dim + (isArr ? "]" : "}") + R;
+      if (!entries.length) return open + close;
+      const ni = ind + "  ";
+      const items = entries.map(([k, x]) =>
+        (k === null ? "" : C.key + JSON.stringify(k) + R + C.dim + (pretty ? ": " : ":") + R) + hlJSON(x, pretty, ni));
+      if (!pretty) return open + items.join(C.dim + "," + R) + close;
+      return open + "\n" + items.map((it) => ni + it).join(C.dim + "," + R + "\n") + "\n" + ind + close;
+    }
+
+    function projected(rec) {
+      const paths = fieldsFor(rec.topic);
+      if (!paths) return rec.obj;
+      const out = {};
+      for (const p of paths) {
+        const v = getPath(rec.obj, p);
+        if (v !== undefined) out[p] = v;
+      }
+      return out;
+    }
+
+    function renderRecord(rec) {
+      if (view === "formatted" || !rec.obj) return rec.ansi;
+      if (view === "fields") return renderFields(rec);
+      if (view === "json") return prefix(rec) + hlJSON(projected(rec), false, "");
+      return prefix(rec) + "\n" + hlJSON(projected(rec), true, "  ").replace(/^/, "  ");
+    }
+
+    function addRecord(rec) {
+      records.push(rec);
+      if (records.length > MAX_RECORDS) records.splice(0, records.length - MAX_RECORDS);
+      discover(rec);
+      term.writeln(renderRecord(rec));
+    }
+
+    let rerenderQueued = false;
+    function rerender() {
+      if (rerenderQueued) return;
+      rerenderQueued = true;
+      requestAnimationFrame(() => {
+        rerenderQueued = false;
+        colWidths.clear();
+        const slice = records.slice(-(view === "pretty" ? 120 : 500));
+        term.write("\x1b[2J\x1b[3J\x1b[H");
+        if (slice.length) term.write(slice.map(renderRecord).join("\n") + "\n");
+      });
+    }
+
+    function clearScreen() {
+      records.length = 0;
+      colWidths.clear();
+      term.clear();
+    }
+
+    function setView(v) {
+      if (!VIEWS[v] || v === view) return;
+      view = v;
+      viewSelect.value = v;
+      try { localStorage.setItem(VIEW_KEY, v); } catch (_) {}
+      rerender();
+    }
+    viewSelect.value = view;
+    viewSelect.addEventListener("change", () => setView(viewSelect.value));
+
+    // --- Fields panel ---
+    const ICON_LEFT = '<svg class="icon" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>';
+    const ICON_RIGHT = '<svg class="icon" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>';
+
+    function setFieldSelection(topic, paths) {
+      if (paths.length) fieldSel[topic] = paths;
+      else delete fieldSel[topic];
+      saveFieldSel();
+      renderFieldsPanel();
+      if (view !== "formatted") rerender();
+    }
+
+    function toggleField(path) {
+      const cur = (fieldSel[fieldsTopic] || []).slice();
+      const i = cur.indexOf(path);
+      if (i >= 0) cur.splice(i, 1);
+      else cur.push(path);
+      setFieldSelection(fieldsTopic, cur);
+    }
+
+    function moveField(path, delta) {
+      const cur = (fieldSel[fieldsTopic] || []).slice();
+      const i = cur.indexOf(path);
+      const j = i + delta;
+      if (i < 0 || j < 0 || j >= cur.length) return;
+      [cur[i], cur[j]] = [cur[j], cur[i]];
+      setFieldSelection(fieldsTopic, cur);
+    }
+
+    function sampleText(v) {
+      const t = plainValue(v);
+      return t.length > 60 ? t.slice(0, 59) + "…" : t;
+    }
+
+    function renderFieldsPanel() {
+      fieldsDirty = false;
+      const topics = allTopics.filter((t) => selectedTopics.has(t));
+      const choices = topics.length ? topics : allTopics;
+      if (!choices.includes(fieldsTopic)) fieldsTopic = choices[0] || "";
+      fieldsTopicSelect.innerHTML = "";
+      choices.forEach((t) => fieldsTopicSelect.add(new Option(t + (fieldSel[t] ? `  (${fieldSel[t].length})` : ""), t)));
+      fieldsTopicSelect.value = fieldsTopic;
+
+      const sel = fieldSel[fieldsTopic] || [];
+      selCount.textContent = sel.length;
+      selectedFieldsEl.innerHTML = "";
+      if (!sel.length) {
+        const e = document.createElement("span");
+        e.className = "empty";
+        e.textContent = "None — all fields are shown";
+        selectedFieldsEl.appendChild(e);
+      }
+      sel.forEach((path, i) => {
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        chip.innerHTML = `<span class="n">${i + 1}</span>`;
+        chip.append(path);
+        const mk = (html, label, fn, disabled) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.innerHTML = html;
+          b.setAttribute("aria-label", label);
+          b.disabled = !!disabled;
+          b.addEventListener("click", fn);
+          chip.appendChild(b);
+        };
+        mk(ICON_LEFT, "Move " + path + " left", () => moveField(path, -1), i === 0);
+        mk(ICON_RIGHT, "Move " + path + " right", () => moveField(path, 1), i === sel.length - 1);
+        mk(ICON_X, "Remove " + path, () => toggleField(path));
+        selectedFieldsEl.appendChild(chip);
+      });
+
+      const map = discovered.get(fieldsTopic) || new Map();
+      discCount.textContent = map.size;
+      const q = fieldSearch.value.trim().toLowerCase();
+      const rows = [...map.entries()].filter(([p]) => !q || p.toLowerCase().includes(q));
+      // Selected paths not seen yet (typed by hand, or saved earlier) stay visible.
+      sel.filter((p) => !map.has(p) && (!q || p.toLowerCase().includes(q)))
+        .forEach((p) => rows.unshift([p, { custom: true }]));
+
+      fieldList.innerHTML = "";
+      if (!rows.length) {
+        const e = document.createElement("div");
+        e.className = "fp-empty";
+        e.textContent = q
+          ? `No field matches “${fieldSearch.value.trim()}”. Press Enter to add it as a path.`
+          : map.size ? "" : `Waiting for JSON records on ${fieldsTopic || "a topic"}…`;
+        fieldList.appendChild(e);
+        return;
+      }
+      rows.forEach(([path, d]) => {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "fp-row" + (sel.includes(path) ? " checked" : "") + (d.custom ? " custom" : "");
+        row.setAttribute("role", "checkbox");
+        row.setAttribute("aria-checked", String(sel.includes(path)));
+        const dot = path.lastIndexOf(".");
+        const pathEl = document.createElement("span");
+        pathEl.className = "path";
+        if (dot > 0) {
+          const parent = document.createElement("span");
+          parent.className = "parent";
+          parent.textContent = path.slice(0, dot + 1);
+          pathEl.append(parent, path.slice(dot + 1));
+        } else {
+          pathEl.textContent = path;
+        }
+        const sample = document.createElement("span");
+        sample.className = "sample";
+        sample.textContent = d.custom ? "not seen yet" : sampleText(d.sample);
+        row.innerHTML = '<span class="check">' + ICON_CHECK + "</span>";
+        row.append(pathEl, sample);
+        row.title = path;
+        row.addEventListener("click", () => toggleField(path));
+        fieldList.appendChild(row);
+      });
+    }
+
+    function toggleFields(force) {
+      const open = force !== undefined ? force : !fieldsPanel.classList.contains("open");
+      fieldsPanel.classList.toggle("open", open);
+      fieldsBtn.classList.toggle("on", open);
+      fieldsBtn.setAttribute("aria-expanded", String(open));
+      if (open) {
+        toggleSettings(false);
+        toggleTopicMenu(false);
+        renderFieldsPanel();
+      }
+    }
+
+    fieldsBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleFields();
+    });
+    fieldsTopicSelect.addEventListener("change", () => {
+      fieldsTopic = fieldsTopicSelect.value;
+      renderFieldsPanel();
+    });
+    fieldSearch.addEventListener("input", renderFieldsPanel);
+    fieldSearch.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const path = fieldSearch.value.trim().replace(/^\.+|\.+$/g, "");
+      if (!path || !fieldsTopic) return;
+      const cur = fieldSel[fieldsTopic] || [];
+      const map = discovered.get(fieldsTopic) || new Map();
+      // Enter on a search with a single visible match toggles that match.
+      const matches = [...map.keys()].filter((p) => p.toLowerCase().includes(path.toLowerCase()));
+      const target = map.has(path) ? path : matches.length === 1 ? matches[0] : path;
+      if (!cur.includes(target)) setFieldSelection(fieldsTopic, [...cur, target]);
+      fieldSearch.value = "";
+      renderFieldsPanel();
+    });
+    document.getElementById("fieldsClearBtn").addEventListener("click", () => setFieldSelection(fieldsTopic, []));
+    document.getElementById("fieldsAllBtn").addEventListener("click", () => {
+      const map = discovered.get(fieldsTopic);
+      if (!map) return;
+      const cur = (fieldSel[fieldsTopic] || []).slice();
+      for (const p of map.keys()) if (!cur.includes(p)) cur.push(p);
+      setFieldSelection(fieldsTopic, cur);
+    });
+    document.addEventListener("mousedown", (e) => {
+      if (!fieldsPanel.classList.contains("open")) return;
+      if (fieldsPanel.contains(e.target) || fieldsBtn.contains(e.target)) return;
+      toggleFields(false);
+    });
+    // Keep the discovered list fresh while the panel is open.
+    setInterval(() => {
+      if (fieldsDirty && fieldsPanel.classList.contains("open") && document.activeElement !== fieldSearch) {
+        renderFieldsPanel();
+      }
+    }, 1000);
+
+    function connect() {
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+      if (selectedTopics.size === 0) {
+        setStatus("idle");
+        term.writeln("\x1b[33m[INFO]\x1b[0m Select at least one topic to start tailing.");
+        return;
+      }
+
+      const params = new URLSearchParams();
+      params.set("topics", Array.from(selectedTopics).join(","));
+      params.set("rate", rateSelect.value);
+      if (filterInput.value.trim()) {
+        params.set("q", filterInput.value.trim());
+      }
+
+      setStatus("connecting");
+      eventSource = new EventSource("/api/stream?" + params.toString());
+
+      eventSource.addEventListener("info", (e) => {
+        const info = JSON.parse(e.data);
+        setStatus(paused ? "paused" : "live");
+        term.writeln(`\x1b[1;32m● LIVE\x1b[0m \x1b[90mTailing: ${info.topics.join(", ")} (max rate: ${info.rate === 0 ? "unlimited" : info.rate + "/s"})\x1b[0m`);
+      });
+
+      eventSource.addEventListener("log", (e) => {
+        if (paused) return;
+        const msg = JSON.parse(e.data);
+        // Older servers sent a bare ANSI string.
+        const rec = typeof msg === "string"
+          ? { topic: "", ts: Date.now(), ansi: msg, obj: null }
+          : { topic: msg.t, ts: msg.ts, ansi: msg.a, obj: msg.j && typeof msg.j === "object" ? msg.j : null };
+        addRecord(rec);
+      });
+
+      eventSource.addEventListener("stats", (e) => {
+        const s = JSON.parse(e.data);
+        pushRate(s.raw_rate, s.shown_rate);
+      });
+
+      eventSource.onerror = () => {
+        setStatus("error");
+      };
+      eventSource.onopen = () => {
+        setStatus(paused ? "paused" : "live");
+      };
+    }
+
+    function togglePause() {
+      paused = !paused;
+      pauseBtn.classList.toggle("paused", paused);
+      pauseBtn.dataset.tip = paused ? "Resume · Space" : "Pause · Space";
+      pauseBtn.setAttribute("aria-label", paused ? "Resume" : "Pause");
+      setStatus(paused ? "paused" : "live");
+    }
+
+    function enterZen() {
+      toggleSettings(false);
+      toggleFields(false);
+      toggleTopicMenu(false);
+      appEl.classList.add("zen");
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+      setTimeout(() => fitAddon.fit(), 80);
+    }
+
+    function exitZen() {
+      appEl.classList.remove("zen");
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+      setTimeout(() => fitAddon.fit(), 80);
+    }
+
+    pauseBtn.addEventListener("click", togglePause);
+    clearBtn.addEventListener("click", clearScreen);
+    zenBtn.addEventListener("click", enterZen);
+    zenExitBtn.addEventListener("click", exitZen);
+    rateSelect.addEventListener("change", connect);
+
+    filterInput.addEventListener("input", () => {
+      filterInput.classList.toggle("has-value", filterInput.value.trim() !== "");
+      clearTimeout(filterDebounce);
+      filterDebounce = setTimeout(connect, 350);
+    });
+
+    document.addEventListener("fullscreenchange", () => {
+      if (!document.fullscreenElement) {
+        appEl.classList.remove("zen");
+        setTimeout(() => fitAddon.fit(), 80);
+      }
+    });
+
+    filterInput.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        if (filterInput.value) {
+          filterInput.value = "";
+          filterInput.dispatchEvent(new Event("input"));
+        } else {
+          filterInput.blur();
+        }
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (topicMenu.classList.contains("open")) {
+          toggleTopicMenu(false);
+          return;
+        }
+        if (fieldsPanel.classList.contains("open")) {
+          toggleFields(false);
+          return;
+        }
+        if (settingsPanel.classList.contains("open")) {
+          toggleSettings(false);
+          return;
+        }
+        if (appEl.classList.contains("zen")) exitZen();
+        return;
+      }
+      // Ignore shortcuts while typing in or using a form control.
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === "/") {
+        e.preventDefault();
+        if (!appEl.classList.contains("zen")) filterInput.focus();
+      } else if (e.code === "Space") {
+        e.preventDefault();
+        togglePause();
+      } else if (e.key === "c" || e.key === "C") {
+        clearScreen();
+      } else if (e.key === "v" || e.key === "V") {
+        const keys = Object.keys(VIEWS);
+        setView(keys[(keys.indexOf(view) + (e.shiftKey ? keys.length - 1 : 1)) % keys.length]);
+      } else if (e.key === "s" || e.key === "S") {
+        if (!appEl.classList.contains("zen")) toggleFields();
+      } else if (e.key === "f" || e.key === "F") {
+        if (appEl.classList.contains("zen")) exitZen();
+        else enterZen();
+      } else if (e.key === "t" || e.key === "T") {
+        if (!appEl.classList.contains("zen")) toggleSettings();
+      } else if (e.key === "+" || e.key === "=") {
+        changeFontSize(1);
+      } else if (e.key === "-" || e.key === "_") {
+        changeFontSize(-1);
+      } else if (e.key === "0") {
+        setAppearance({ fontSize: DEFAULT_APPEARANCE.fontSize });
+      }
+    });
+
+    async function init() {
+      const res = await fetch("/api/topics");
+      const data = await res.json();
+
+      if (data.default_rate !== undefined) {
+        const opt = Array.from(rateSelect.options).find(o => Number(o.value) === data.default_rate);
+        if (opt) rateSelect.value = String(data.default_rate);
+      }
+
+      allTopics = data.topics;
+      topicPad = Math.min(20, Math.max(...allTopics.map((t) => t.length)));
+      selectedTopics.add(data.default_topic);
+      renderTopics();
+
+      if (data.demo_mode) {
+        term.writeln("\x1b[1;33m[DEMO MODE]\x1b[0m Streaming simulated data (DEMO_MODE=true).");
+      }
+      connect();
+    }
+
+    init().catch((err) => {
+      setStatus("error");
+      term.writeln("\x1b[1;31m[ERROR]\x1b[0m Failed to load topic list: " + err);
+    });
+  </script>
+</body>
+</html>
