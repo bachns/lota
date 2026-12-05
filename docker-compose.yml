@@ -12,3 +12,4 @@ services:
       DEFAULT_TOPIC: "vgca_ads_logs"
       DEFAULT_RATE: "60"
       DEMO_MODE: "false"
+      AUTH_PASSWORD: ""

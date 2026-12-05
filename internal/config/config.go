@@ -4,15 +4,19 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"lota/internal/auth"
 )
 
 type Config struct {
-	ListenAddr    string
-	Brokers       []string
-	AllowedTopics []string
-	DefaultTopic  string
-	DefaultRate   int
-	DemoMode      bool
+	ListenAddr            string
+	Brokers               []string
+	AllowedTopics         []string
+	DefaultTopic          string
+	DefaultRate           int
+	DemoMode              bool
+	AuthPassword          string
+	AuthPasswordGenerated bool
 }
 
 func Load() Config {
@@ -37,13 +41,22 @@ func Load() Config {
 		allowed = append([]string{defaultTopic}, allowed...)
 	}
 
+	authPassword := strings.TrimSpace(os.Getenv("AUTH_PASSWORD"))
+	generated := false
+	if authPassword == "" {
+		authPassword = auth.GeneratePassword(8)
+		generated = true
+	}
+
 	return Config{
-		ListenAddr:    getEnv("LISTEN_ADDR", ":8080"),
-		Brokers:       splitCSV(brokersRaw),
-		AllowedTopics: allowed,
-		DefaultTopic:  defaultTopic,
-		DefaultRate:   getEnvInt("DEFAULT_RATE", 60),
-		DemoMode:      getEnvBool("DEMO_MODE", false),
+		ListenAddr:            getEnv("LISTEN_ADDR", ":8080"),
+		Brokers:               splitCSV(brokersRaw),
+		AllowedTopics:         allowed,
+		DefaultTopic:          defaultTopic,
+		DefaultRate:           getEnvInt("DEFAULT_RATE", 60),
+		DemoMode:              getEnvBool("DEMO_MODE", false),
+		AuthPassword:          authPassword,
+		AuthPasswordGenerated: generated,
 	}
 }
 

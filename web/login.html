@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign in · LOTA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" />
+  <style>
+    :root {
+      --bg: #1b1a17;
+      --text: #d6d0c4;
+      --accent: #e5a04a;
+      --red: #d36a4e;
+      --panel: color-mix(in srgb, var(--bg) 90%, var(--text));
+      --surface: color-mix(in srgb, var(--bg) 95%, var(--text));
+      --border: color-mix(in srgb, var(--bg) 80%, var(--text));
+      --muted: color-mix(in srgb, var(--text) 62%, var(--bg));
+      --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      display: grid;
+      place-items: center;
+    }
+
+    .card {
+      width: min(360px, calc(100vw - 32px));
+      padding: 28px 26px 24px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin-bottom: 22px;
+    }
+    .logo {
+      width: 10px;
+      height: 22px;
+      background: var(--accent);
+      flex: none;
+    }
+    .brand-name {
+      font-family: var(--mono);
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 3px;
+      line-height: 1;
+    }
+    .brand-sub {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    label {
+      display: block;
+      margin-bottom: 7px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    input[type="password"],
+    input[type="text"] {
+      width: 100%;
+      height: 38px;
+      padding: 0 38px 0 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input:focus {
+      border-color: var(--accent);
+    }
+
+    .toggle-btn {
+      position: absolute;
+      right: 4px;
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      border: none;
+      border-radius: 3px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .toggle-btn:hover { color: var(--text); }
+    .toggle-btn svg {
+      width: 16px;
+      height: 16px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .error {
+      min-height: 20px;
+      margin: 10px 0 6px;
+      font-size: 12px;
+      color: var(--red);
+    }
+
+    button[type="submit"] {
+      width: 100%;
+      height: 38px;
+      border: none;
+      border-radius: 4px;
+      background: var(--accent);
+      color: #1b1a17;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    button[type="submit"]:hover { opacity: 0.92; }
+    button[type="submit"]:disabled { opacity: 0.6; cursor: wait; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <div>
+        <div class="brand-name">LOTA</div>
+        <div class="brand-sub">Real-time log tail monitoring</div>
+      </div>
+    </div>
+
+    <form id="loginForm" autocomplete="off">
+      <label for="password">Password</label>
+      <div class="input-wrap">
+        <input id="password" name="password" type="password" placeholder="Enter password" required autofocus autocomplete="current-password" />
+        <button id="toggleVis" class="toggle-btn" type="button" aria-label="Show password">
+          <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <div id="errorMsg" class="error" role="alert"></div>
+      <button id="submitBtn" type="submit">Sign in</button>
+    </form>
+  </main>
+
+  <script>
+    const form = document.getElementById("loginForm");
+    const pwdInput = document.getElementById("password");
+    const errorMsg = document.getElementById("errorMsg");
+    const submitBtn = document.getElementById("submitBtn");
+    const toggleVis = document.getElementById("toggleVis");
+
+    toggleVis.addEventListener("click", () => {
+      const showing = pwdInput.type === "text";
+      pwdInput.type = showing ? "password" : "text";
+      toggleVis.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+      pwdInput.focus();
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorMsg.textContent = "";
+      submitBtn.disabled = true;
+
+      try {
+        const res = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: pwdInput.value }),
+        });
+
+        if (res.ok) {
+          window.location.href = "/";
+          return;
+        }
+
+        const data = await res.json().catch(() => ({}));
+        errorMsg.textContent = data.error || "Invalid password";
+        pwdInput.select();
+        pwdInput.focus();
+      } catch (err) {
+        errorMsg.textContent = "Connection error. Please try again.";
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

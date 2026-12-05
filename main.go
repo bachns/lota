@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"lota/internal/auth"
 	"lota/internal/config"
 	"lota/internal/stream"
 	"lota/web"
@@ -23,12 +24,74 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	authMgr := auth.NewManager(cfg.AuthPassword)
+	if cfg.AuthPasswordGenerated {
+		log.Printf("AUTH_PASSWORD not set; generated random password: %s", cfg.AuthPassword)
+	} else {
+		log.Println("auth enabled (using AUTH_PASSWORD)")
+	}
+
 	hub := stream.NewHub(ctx, cfg.Brokers, cfg.DemoMode)
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
+
+	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
+		if authMgr.IsAuthenticated(r) {
+			http.Redirect(w, r, "/", http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(web.LoginHTML)
+	})
+
+	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
+		var password string
+		ct := r.Header.Get("Content-Type")
+		if strings.HasPrefix(ct, "application/json") {
+			var body struct {
+				Password string `json:"password"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"invalid request"}`))
+				return
+			}
+			password = body.Password
+		} else {
+			password = r.FormValue("password")
+		}
+
+		if !authMgr.VerifyPassword(password) {
+			time.Sleep(250 * time.Millisecond)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":"Invalid password"}`))
+			return
+		}
+
+		authMgr.SetSessionCookie(w, r)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+
+	mux.HandleFunc("POST /api/logout", func(w http.ResponseWriter, r *http.Request) {
+		authMgr.ClearSessionCookie(w, r)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
+			return
+		}
+		if !authMgr.IsAuthenticated(r) {
+			http.Redirect(w, r, "/login", http.StatusFound)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -36,6 +99,12 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /api/topics", func(w http.ResponseWriter, r *http.Request) {
+		if !authMgr.IsAuthenticated(r) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":"unauthorized"}`))
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"topics":        cfg.AllowedTopics,
@@ -45,12 +114,13 @@ func main() {
 		})
 	})
 
-	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"ok"}`))
-	})
-
 	mux.HandleFunc("GET /api/stream", func(w http.ResponseWriter, r *http.Request) {
+		if !authMgr.IsAuthenticated(r) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":"unauthorized"}`))
+			return
+		}
 		handleStream(w, r, cfg, hub)
 	})
 

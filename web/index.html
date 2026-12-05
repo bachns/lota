@@ -985,6 +985,9 @@
             </div>
           </div>
           </div>
+          <button id="logoutBtn" class="icon-btn" type="button" data-tip="Sign out" aria-label="Sign out">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+          </button>
         </div>
 
         <div id="statsBox" class="stats" data-tip="Topic throughput (msg/s)">
@@ -1940,6 +1943,14 @@
     clearBtn.addEventListener("click", clearScreen);
     zenBtn.addEventListener("click", enterZen);
     zenExitBtn.addEventListener("click", exitZen);
+    document.getElementById("logoutBtn").addEventListener("click", async () => {
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+      await fetch("/api/logout", { method: "POST" }).catch(() => {});
+      window.location.href = "/login";
+    });
     rateSelect.addEventListener("change", connect);
 
     filterInput.addEventListener("input", () => {
@@ -2018,6 +2029,10 @@
 
     async function init() {
       const res = await fetch("/api/topics");
+      if (res.status === 401) {
+        window.location.href = "/login";
+        return;
+      }
       const data = await res.json();
 
       if (data.default_rate !== undefined) {

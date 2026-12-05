@@ -74,3 +74,4 @@ docker run --rm -p 8080:8080 -e DEMO_MODE=true lota:latest
 | `DEFAULT_TOPIC` | `vgca_ads_logs` | Topic shown by default when the page opens |
 | `DEFAULT_RATE` | `60` | Default lines-per-second limit (`0` = Full) |
 | `DEMO_MODE` | `false` | Set to `true` to generate sample logs for UI testing |
+| `AUTH_PASSWORD` | *(random 8 chars)* | Login password; if omitted, an 8-character password is generated on startup and printed to logs |
