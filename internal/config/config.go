@@ -2,16 +2,20 @@ package config
 
 import (
 	"os"
+	"path"
 	"strconv"
 	"strings"
 
 	"lota/internal/auth"
 )
 
+const DefaultExcludedTopics = "_*,connect-*"
+
 type Config struct {
 	ListenAddr            string
 	Brokers               []string
 	AllowedTopics         []string
+	ExcludedTopics        []string
 	DefaultTopic          string
 	DefaultRate           int
 	DemoMode              bool
@@ -24,21 +28,28 @@ func Load() Config {
 	topicsRaw := getEnv("ALLOWED_TOPICS", "vgca_ads_logs,va.nginx.ocsp,va.nginx.tsa,va.nginx.gmon,va.nginx.crt,va.nginx.crl,service_status")
 	defaultTopic := getEnv("DEFAULT_TOPIC", "vgca_ads_logs")
 
+	excludedRaw := DefaultExcludedTopics
+	if v, ok := os.LookupEnv("EXCLUDED_TOPICS"); ok {
+		excludedRaw = strings.TrimSpace(v)
+	}
+
 	allowed := splitCSV(topicsRaw)
 	if len(allowed) == 0 {
 		allowed = []string{defaultTopic}
 	}
 
-	// Ensure defaultTopic is in allowed list.
-	found := false
-	for _, t := range allowed {
-		if t == defaultTopic {
-			found = true
-			break
+	// Ensure defaultTopic is present when ALLOWED_TOPICS is a static list.
+	if !hasWildcard(allowed) {
+		found := false
+		for _, t := range allowed {
+			if t == defaultTopic {
+				found = true
+				break
+			}
 		}
-	}
-	if !found {
-		allowed = append([]string{defaultTopic}, allowed...)
+		if !found && defaultTopic != "" {
+			allowed = append([]string{defaultTopic}, allowed...)
+		}
 	}
 
 	authPassword := strings.TrimSpace(os.Getenv("AUTH_PASSWORD"))
@@ -52,6 +63,7 @@ func Load() Config {
 		ListenAddr:            getEnv("LISTEN_ADDR", ":8080"),
 		Brokers:               splitCSV(brokersRaw),
 		AllowedTopics:         allowed,
+		ExcludedTopics:        splitCSV(excludedRaw),
 		DefaultTopic:          defaultTopic,
 		DefaultRate:           getEnvInt("DEFAULT_RATE", 60),
 		DemoMode:              getEnvBool("DEMO_MODE", false),
@@ -60,13 +72,46 @@ func Load() Config {
 	}
 }
 
+func (c Config) HasWildcardTopics() bool {
+	return hasWildcard(c.AllowedTopics)
+}
+
 func (c Config) IsTopicAllowed(topic string) bool {
-	for _, t := range c.AllowedTopics {
-		if t == topic {
+	topic = strings.TrimSpace(topic)
+	if topic == "" {
+		return false
+	}
+	for _, ex := range c.ExcludedTopics {
+		if matchPattern(ex, topic) {
+			return false
+		}
+	}
+	for _, pat := range c.AllowedTopics {
+		if matchPattern(pat, topic) {
 			return true
 		}
 	}
 	return false
+}
+
+func hasWildcard(patterns []string) bool {
+	for _, p := range patterns {
+		if strings.ContainsAny(p, "*?[") {
+			return true
+		}
+	}
+	return false
+}
+
+func matchPattern(pattern, name string) bool {
+	if pattern == "*" {
+		return true
+	}
+	if !strings.ContainsAny(pattern, "*?[") {
+		return pattern == name
+	}
+	ok, err := path.Match(pattern, name)
+	return err == nil && ok
 }
 
 func getEnv(key, fallback string) string {

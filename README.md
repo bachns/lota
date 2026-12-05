@@ -70,7 +70,8 @@ docker run --rm -p 8080:8080 -e DEMO_MODE=true lota:latest
 | :--- | :--- | :--- |
 | `LISTEN_ADDR` | `:8080` | HTTP listen address |
 | `REDPANDA_BROKERS` | `192.0.2.44:9092,...` | List of Redpanda brokers |
-| `ALLOWED_TOPICS` | `vgca_ads_logs,va.nginx.*,...` | Topics allowed to be viewed |
+| `ALLOWED_TOPICS` | `vgca_ads_logs,va.nginx.*,...` | Comma-separated topics or wildcard patterns (`*` auto-discovers all topics from Redpanda) |
+| `EXCLUDED_TOPICS` | `_*,connect-*` | Comma-separated topic patterns to hide/block (applied after `ALLOWED_TOPICS`) |
 | `DEFAULT_TOPIC` | `vgca_ads_logs` | Topic shown by default when the page opens |
 | `DEFAULT_RATE` | `60` | Default lines-per-second limit (`0` = Full) |
 | `DEMO_MODE` | `false` | Set to `true` to generate sample logs for UI testing |

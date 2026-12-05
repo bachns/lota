@@ -8,7 +8,8 @@ services:
     environment:
       LISTEN_ADDR: ":8080"
       REDPANDA_BROKERS: "192.0.2.44:9092,192.0.2.45:9092,192.0.2.46:9092"
-      ALLOWED_TOPICS: "vgca_ads_logs,va.nginx.ocsp,va.nginx.tsa,va.nginx.gmon,va.nginx.crt,va.nginx.crl,service_status"
+      ALLOWED_TOPICS: "*"
+      EXCLUDED_TOPICS: "_*,connect-*"
       DEFAULT_TOPIC: "vgca_ads_logs"
       DEFAULT_RATE: "60"
       DEMO_MODE: "false"

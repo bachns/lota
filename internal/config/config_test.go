@@ -23,3 +23,37 @@ func TestLoadAuthPasswordGeneratedWhenUnset(t *testing.T) {
 		t.Fatal("expected AuthPasswordGenerated=true when AUTH_PASSWORD is empty")
 	}
 }
+
+func TestWildcardAndExcludedTopics(t *testing.T) {
+	t.Setenv("ALLOWED_TOPICS", "*")
+	cfg := Load()
+
+	if !cfg.HasWildcardTopics() {
+		t.Fatal("expected HasWildcardTopics=true for *")
+	}
+	if !cfg.IsTopicAllowed("vgca_ads_logs") || !cfg.IsTopicAllowed("cdc.htkt.voicall") {
+		t.Fatal("expected regular topics to be allowed")
+	}
+	if cfg.IsTopicAllowed("__consumer_offsets") || cfg.IsTopicAllowed("_schemas") || cfg.IsTopicAllowed("_cdc.connect.offsets") {
+		t.Fatal("expected underscore-prefixed internal topics to be excluded by default")
+	}
+	if cfg.IsTopicAllowed("connect-offsets") || cfg.IsTopicAllowed("connect-status") {
+		t.Fatal("expected connect-* topics to be excluded by default")
+	}
+}
+
+func TestPrefixWildcardAndCustomExcludes(t *testing.T) {
+	t.Setenv("ALLOWED_TOPICS", "va.nginx.*,vgca_*")
+	t.Setenv("EXCLUDED_TOPICS", "va.nginx.gmon-unknown")
+	cfg := Load()
+
+	if !cfg.IsTopicAllowed("va.nginx.tsa") || !cfg.IsTopicAllowed("vgca_ads_logs") {
+		t.Fatal("expected matching wildcard topics to be allowed")
+	}
+	if cfg.IsTopicAllowed("va.nginx.gmon-unknown") {
+		t.Fatal("expected explicitly excluded topic to be rejected")
+	}
+	if cfg.IsTopicAllowed("cdc.ctsbmtt.hosos") {
+		t.Fatal("expected non-matching topic to be rejected")
+	}
+}

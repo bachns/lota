@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"log"
 	"math/rand"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/kmsg"
 
 	"lota/internal/formatter"
 )
@@ -55,7 +57,13 @@ type Hub struct {
 	rootCtx  context.Context
 	mu       sync.Mutex
 	runners  map[string]*topicRunner
+
+	topicsMu      sync.Mutex
+	topicsCache   []string
+	topicsCacheAt time.Time
 }
+
+const topicsCacheTTL = 20 * time.Second
 
 func NewHub(ctx context.Context, brokers []string, demoMode bool) *Hub {
 	return &Hub{
@@ -64,6 +72,58 @@ func NewHub(ctx context.Context, brokers []string, demoMode bool) *Hub {
 		rootCtx:  ctx,
 		runners:  make(map[string]*topicRunner),
 	}
+}
+
+// ListTopics queries Redpanda metadata for all non-internal topics, with a short cache.
+func (h *Hub) ListTopics(ctx context.Context) ([]string, error) {
+	if h.demoMode {
+		return nil, nil
+	}
+
+	h.topicsMu.Lock()
+	defer h.topicsMu.Unlock()
+
+	if len(h.topicsCache) > 0 && time.Since(h.topicsCacheAt) < topicsCacheTTL {
+		return append([]string(nil), h.topicsCache...), nil
+	}
+
+	reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	cl, err := kgo.NewClient(
+		kgo.SeedBrokers(h.brokers...),
+		kgo.DialTimeout(5*time.Second),
+	)
+	if err != nil {
+		if len(h.topicsCache) > 0 {
+			return append([]string(nil), h.topicsCache...), nil
+		}
+		return nil, err
+	}
+	defer cl.Close()
+
+	req := kmsg.NewPtrMetadataRequest()
+	req.Topics = nil // fetch all topics
+	resp, err := req.RequestWith(reqCtx, cl)
+	if err != nil {
+		if len(h.topicsCache) > 0 {
+			return append([]string(nil), h.topicsCache...), nil
+		}
+		return nil, err
+	}
+
+	topics := make([]string, 0, len(resp.Topics))
+	for _, t := range resp.Topics {
+		if t.IsInternal || t.ErrorCode != 0 || t.Topic == nil || *t.Topic == "" {
+			continue
+		}
+		topics = append(topics, *t.Topic)
+	}
+	sort.Strings(topics)
+
+	h.topicsCache = topics
+	h.topicsCacheAt = time.Now()
+	return append([]string(nil), topics...), nil
 }
 
 func (h *Hub) Subscribe(topics []string) *Subscriber {

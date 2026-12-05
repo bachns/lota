@@ -105,10 +105,15 @@ func main() {
 			_, _ = w.Write([]byte(`{"error":"unauthorized"}`))
 			return
 		}
+		topics := resolveTopics(r.Context(), cfg, hub)
+		defaultTopic := cfg.DefaultTopic
+		if len(topics) > 0 && !containsString(topics, defaultTopic) {
+			defaultTopic = topics[0]
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"topics":        cfg.AllowedTopics,
-			"default_topic": cfg.DefaultTopic,
+			"topics":        topics,
+			"default_topic": defaultTopic,
 			"default_rate":  cfg.DefaultRate,
 			"demo_mode":     cfg.DemoMode,
 		})
@@ -264,6 +269,53 @@ func parseRequestedTopics(raw string, cfg config.Config) []string {
 		out = append(out, p)
 	}
 	return out
+}
+
+func resolveTopics(ctx context.Context, cfg config.Config, hub *stream.Hub) []string {
+	if cfg.HasWildcardTopics() && !cfg.DemoMode {
+		discovered, err := hub.ListTopics(ctx)
+		if err != nil {
+			log.Printf("failed to list Redpanda topics: %v", err)
+		} else {
+			out := make([]string, 0, len(discovered))
+			for _, t := range discovered {
+				if cfg.IsTopicAllowed(t) {
+					out = append(out, t)
+				}
+			}
+			if len(out) > 0 {
+				return out
+			}
+		}
+		if cfg.DefaultTopic != "" && cfg.IsTopicAllowed(cfg.DefaultTopic) {
+			return []string{cfg.DefaultTopic}
+		}
+		return []string{}
+	}
+
+	if cfg.HasWildcardTopics() && cfg.DemoMode {
+		if cfg.DefaultTopic != "" {
+			return []string{cfg.DefaultTopic}
+		}
+		return []string{}
+	}
+
+	out := make([]string, 0, len(cfg.AllowedTopics))
+	for _, t := range cfg.AllowedTopics {
+		if cfg.IsTopicAllowed(t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func containsString(list []string, target string) bool {
+	for _, item := range list {
+		if item == target {
+			return true
+		}
+	}
+	return false
 }
 
 func writeSSE(w http.ResponseWriter, event, data string) {
