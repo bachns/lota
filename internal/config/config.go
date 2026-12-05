@@ -16,7 +16,7 @@ type Config struct {
 }
 
 func Load() Config {
-	brokersRaw := getEnv("REDPANDA_BROKERS", "11.12.13.44:9092,11.12.13.45:9092,11.12.13.46:9092")
+	brokersRaw := getEnv("REDPANDA_BROKERS", "192.0.2.44:9092,192.0.2.45:9092,192.0.2.46:9092")
 	topicsRaw := getEnv("ALLOWED_TOPICS", "vgca_ads_logs,va.nginx.ocsp,va.nginx.tsa,va.nginx.gmon,va.nginx.crt,va.nginx.crl,service_status")
 	defaultTopic := getEnv("DEFAULT_TOPIC", "vgca_ads_logs")
 

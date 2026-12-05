@@ -2,11 +2,15 @@
 
 > Real-time log tail monitoring system
 
-A web interface that displays real-time logs from Redpanda in a terminal style (`xterm.js` + WebGL) over an SSE (Server-Sent Events) stream, built for live demos and visual monitoring.
+LOTA is a tool for monitoring, filtering, searching and visualizing logs in real time. It tails Redpanda topics as logs arrive and streams them to the browser over SSE (Server-Sent Events). There they are shown in a fast, colorized terminal view (`xterm.js` + WebGL).
 
-![LOTA tailing several topics live and cycling through the Formatted, Fields, JSON and JSON pretty views](docs/media/lota-demo.gif)
+- **Monitor**: follow several topics live in one screen, with throughput (msg/s) and a status indicator.
+- **Filter & search**: narrow the stream instantly by any value in a record, including nested and hidden fields.
+- **Visualize**: color-coded HTTP status, latency and topics; switch between formatted lines, aligned fields and JSON; pick the fields that matter for each topic.
 
-▶ **[Watch the full demo video (MP4, 44 s)](docs/media/lota-demo.mp4)**: picking topics, filtering, appearance settings, presentation mode, the field picker and all four view modes.
+![LOTA tailing several topics live and cycling through the Formatted, Fields, JSON and JSON pretty views](docs/media/lota-preview.gif)
+
+▶ **[Watch the full walkthrough video (MP4, 42 s)](docs/media/lota-preview.mp4)**: picking topics, filtering, appearance settings, presentation mode, the field picker and all four view modes.
 
 ![LOTA main screen: four topics tailed at once, colorized by topic, HTTP status and latency](docs/media/01-overview.png)
 
@@ -44,7 +48,7 @@ A web interface that displays real-time logs from Redpanda in a terminal style (
   </tr>
 </table>
 
-> Screenshots and video were captured in demo mode (`DEMO_MODE=true`), so all data shown is synthetic.
+> Screenshots and video were captured with sample data (`DEMO_MODE=true`); all hosts, users and IP addresses shown are synthetic.
 
 ## Quick Start with Docker Compose
 
@@ -55,7 +59,7 @@ docker compose up -d --build
 
 Then open your browser at: `http://<server-ip>:8080`
 
-## Try It in Demo Mode (no Redpanda connection required)
+## Try It with Sample Data (no Redpanda connection required)
 
 ```bash
 docker run --rm -p 8080:8080 -e DEMO_MODE=true lota:latest
@@ -65,7 +69,7 @@ docker run --rm -p 8080:8080 -e DEMO_MODE=true lota:latest
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `LISTEN_ADDR` | `:8080` | HTTP listen address |
-| `REDPANDA_BROKERS` | `11.12.13.44:9092,...` | List of Redpanda brokers |
+| `REDPANDA_BROKERS` | `192.0.2.44:9092,...` | List of Redpanda brokers |
 | `ALLOWED_TOPICS` | `vgca_ads_logs,va.nginx.*,...` | Topics allowed to be viewed |
 | `DEFAULT_TOPIC` | `vgca_ads_logs` | Topic shown by default when the page opens |
 | `DEFAULT_RATE` | `60` | Default lines-per-second limit (`0` = Full) |

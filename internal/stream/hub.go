@@ -244,8 +244,8 @@ var (
 // objects so the field picker and JSON views have something to show.
 func demoPayload(topic string, now time.Time, rng *rand.Rand) map[string]any {
 	pick := func(xs []string) string { return xs[rng.Intn(len(xs))] }
-	clientIP := fmt.Sprintf("11.12.%d.%d", rng.Intn(40)+1, rng.Intn(220)+10)
-	nodeIP := fmt.Sprintf("11.12.13.%d", rng.Intn(5)+41)
+	clientIP := fmt.Sprintf("192.0.2.%d", rng.Intn(150)+100) // 192.0.2.100-249 (RFC 5737 TEST-NET-1)
+	nodeIP := fmt.Sprintf("192.0.2.%d", rng.Intn(5)+41)
 	status := demoStatuses[rng.Intn(len(demoStatuses))]
 
 	switch {
@@ -284,7 +284,7 @@ func demoPayload(topic string, now time.Time, rng *rand.Rand) map[string]any {
 			"user_agent":      pick(demoAgents),
 			"extra": map[string]any{
 				"host":            strings.TrimPrefix(topic, "va.nginx.") + ".vgca.local",
-				"upstream_addr":   fmt.Sprintf("11.12.14.%d:8080", rng.Intn(4)+10),
+				"upstream_addr":   fmt.Sprintf("192.0.2.%d:8080", rng.Intn(4)+10),
 				"upstream_status": upstreamStatus,
 			},
 		}
