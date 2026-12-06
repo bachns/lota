@@ -75,4 +75,12 @@ docker run --rm -p 8080:8080 -e DEMO_MODE=true lota:latest
 | `DEFAULT_TOPIC` | `vgca_ads_logs` | Topic shown by default when the page opens |
 | `DEFAULT_RATE` | `60` | Default lines-per-second limit (`0` = Full) |
 | `DEMO_MODE` | `false` | Set to `true` to generate sample logs for UI testing |
+| `DEMO_RATE` | `25` | Demo records per second per topic (only with `DEMO_MODE=true`); raise it (e.g. `20000`) to load-test |
 | `AUTH_PASSWORD` | *(random 8 chars)* | Login password; if omitted, an 8-character password is generated on startup and printed to logs |
+
+## Performance notes
+
+- **Work is proportional to what is shown, not to topic volume.** Records are parsed and formatted lazily and only once, when a viewer actually needs the line. A viewer capped at 60 lines/s on a 20,000 msg/s topic costs the server ~60 formats per second (about 5x less CPU per dropped record than formatting everything).
+- **Fan-out is cheap.** The SSE frame is encoded once per record and shared by all viewers, subscriber lookup is lock-free, and bursts are written with a single flush. With "No limit" and 20 viewers this is ~3x faster than encoding per viewer.
+- **The browser batches output** (one terminal write per animation frame) and stops rendering while its tab is hidden; history is redrawn when you come back.
+- Benchmarks: `go test -run xxx -bench . ./...` (formatter cost, and the SSE handler with 1/5/20 viewers).

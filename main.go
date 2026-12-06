@@ -32,6 +32,7 @@ func main() {
 	}
 
 	hub := stream.NewHub(ctx, cfg.Brokers, cfg.DemoMode)
+	hub.DemoRate = cfg.DemoRate
 
 	mux := http.NewServeMux()
 	assetServer := http.FileServer(http.FS(web.AssetsFS))
@@ -198,6 +199,24 @@ func handleStream(w http.ResponseWriter, r *http.Request, cfg config.Config, hub
 	budget := calcTickBudget(rate, ticksPerSec)
 	var rawPerSec, shownPerSec int
 
+	// emit applies the filter and rate limit to ev and, if it passes, writes its
+	// (shared, pre-encoded) frame. It reports whether anything was written.
+	emit := func(ev stream.Event) bool {
+		rawPerSec++
+		if filter != "" && !strings.Contains(ev.Plain(), filter) {
+			return false
+		}
+		if rate > 0 {
+			if budget <= 0 {
+				return false
+			}
+			budget--
+		}
+		shownPerSec++
+		_, _ = w.Write(ev.Frame())
+		return true
+	}
+
 	for {
 		select {
 		case <-r.Context().Done():
@@ -213,36 +232,28 @@ func handleStream(w http.ResponseWriter, r *http.Request, cfg config.Config, hub
 			shownPerSec = 0
 
 		case ev := <-sub.Ch:
-			rawPerSec++
-			if filter != "" && !strings.Contains(ev.Plain, filter) {
-				continue
-			}
-			if rate > 0 {
-				if budget <= 0 {
-					continue
+			wrote := emit(ev)
+			// Drain whatever is already queued so a burst costs one Flush (one
+			// syscall + one chunk) instead of one per line. Bounded so the stats
+			// and rate ticks are never starved.
+		drain:
+			for i := 0; i < maxBatch; i++ {
+				select {
+				case next := <-sub.Ch:
+					wrote = emit(next) || wrote
+				default:
+					break drain
 				}
-				budget--
 			}
-			shownPerSec++
-			writeSSE(w, "log", mustJSON(logPayload{
-				Topic: ev.Topic,
-				TS:    ev.TS.UnixMilli(),
-				ANSI:  ev.ANSI,
-				JSON:  ev.JSON,
-			}))
-			flusher.Flush()
+			if wrote {
+				flusher.Flush()
+			}
 		}
 	}
 }
 
-// logPayload is the SSE "log" event body. JSON carries the raw record (when it
-// is a JSON object) so the browser can render field and JSON views itself.
-type logPayload struct {
-	Topic string          `json:"t"`
-	TS    int64           `json:"ts"`
-	ANSI  string          `json:"a"`
-	JSON  json.RawMessage `json:"j,omitempty"`
-}
+// maxBatch bounds how many queued events are written before the next Flush.
+const maxBatch = 256
 
 func calcTickBudget(ratePerSec, ticksPerSec int) int {
 	if ratePerSec <= 0 {

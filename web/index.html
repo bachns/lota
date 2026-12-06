@@ -1584,9 +1584,24 @@
       return C.text + text + R;
     }
 
+    // With nothing picked, the Fields view shows the first few paths of the topic's
+    // records. Walking every record's whole object tree to rediscover them is
+    // wasteful, so they are cached per topic and refreshed every 200 records.
+    const autoPaths = new Map(); // topic -> { paths, age }
+    function autoFieldPaths(rec) {
+      let a = autoPaths.get(rec.topic);
+      if (!a || ++a.age > 200) {
+        a = {
+          paths: flatten(rec.obj, "", [], 0).map(([p]) => p).filter((p) => p !== "timestamp").slice(0, AUTO_FIELDS),
+          age: 0,
+        };
+        autoPaths.set(rec.topic, a);
+      }
+      return a.paths;
+    }
+
     function renderFields(rec) {
-      const paths = fieldsFor(rec.topic)
-        || flatten(rec.obj, "", [], 0).map(([p]) => p).filter((p) => p !== "timestamp").slice(0, AUTO_FIELDS);
+      const paths = fieldsFor(rec.topic) || autoFieldPaths(rec);
       const parts = paths.map((path, i) => {
         const v = getPath(rec.obj, path);
         let text = plainValue(v);
@@ -1637,12 +1652,45 @@
       return prefix(rec) + "\n" + hlJSON(projected(rec), true, "  ").replace(/^/, "  ");
     }
 
+    // Output is queued and written once per animation frame: one term.write()
+    // with many lines is far cheaper than a write per line at high rates, and
+    // every line (records and banners alike) goes through the same queue so the
+    // order is preserved.
+    const MAX_PENDING = 3000; // never queue more than a few screens' worth
+    let pending = [];
+    let flushQueued = false;
+
+    function writeLine(text) {
+      pending.push(text);
+      if (pending.length > MAX_PENDING) pending.splice(0, pending.length - MAX_PENDING);
+      if (!flushQueued && !document.hidden) {
+        flushQueued = true;
+        requestAnimationFrame(flushPending);
+      }
+    }
+
+    function flushPending() {
+      flushQueued = false;
+      if (!pending.length) return;
+      const chunk = pending.join("\n") + "\n";
+      pending = [];
+      term.write(chunk);
+    }
+
     function addRecord(rec) {
       records.push(rec);
-      if (records.length > MAX_RECORDS) records.splice(0, records.length - MAX_RECORDS);
+      // Trim in chunks: splicing the front on every push is O(n) per record.
+      if (records.length > MAX_RECORDS * 1.25) records.splice(0, records.length - MAX_RECORDS);
       discover(rec);
-      term.writeln(renderRecord(rec));
+      // A background tab cannot be seen, so skip rendering entirely (the history
+      // is kept and redrawn when the tab becomes visible again).
+      if (document.hidden) return;
+      writeLine(renderRecord(rec));
     }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) rerender();
+    });
 
     let rerenderQueued = false;
     function rerender() {
@@ -1651,6 +1699,7 @@
       requestAnimationFrame(() => {
         rerenderQueued = false;
         colWidths.clear();
+        pending = [];
         const slice = records.slice(-(view === "pretty" ? 120 : 500));
         term.write("\x1b[2J\x1b[3J\x1b[H");
         if (slice.length) term.write(slice.map(renderRecord).join("\n") + "\n");
@@ -1659,6 +1708,7 @@
 
     function clearScreen() {
       records.length = 0;
+      pending = [];
       colWidths.clear();
       term.clear();
     }
@@ -1853,7 +1903,7 @@
       }
       if (selectedTopics.size === 0) {
         setStatus("idle");
-        term.writeln("\x1b[33m[INFO]\x1b[0m Select at least one topic to start tailing.");
+        writeLine("\x1b[33m[INFO]\x1b[0m Select at least one topic to start tailing.");
         return;
       }
 
@@ -1870,7 +1920,7 @@
       eventSource.addEventListener("info", (e) => {
         const info = JSON.parse(e.data);
         setStatus(paused ? "paused" : "live");
-        term.writeln(`\x1b[1;32m● LIVE\x1b[0m \x1b[90mTailing: ${info.topics.join(", ")} (max rate: ${info.rate === 0 ? "unlimited" : info.rate + "/s"})\x1b[0m`);
+        writeLine(`\x1b[1;32m● LIVE\x1b[0m \x1b[90mTailing: ${info.topics.join(", ")} (max rate: ${info.rate === 0 ? "unlimited" : info.rate + "/s"})\x1b[0m`);
       });
 
       eventSource.addEventListener("log", (e) => {
@@ -2030,14 +2080,14 @@
       renderTopics();
 
       if (data.demo_mode) {
-        term.writeln("\x1b[1;33m[DEMO MODE]\x1b[0m Streaming simulated data (DEMO_MODE=true).");
+        writeLine("\x1b[1;33m[DEMO MODE]\x1b[0m Streaming simulated data (DEMO_MODE=true).");
       }
       connect();
     }
 
     init().catch((err) => {
       setStatus("error");
-      term.writeln("\x1b[1;31m[ERROR]\x1b[0m Failed to load topic list: " + err);
+      writeLine("\x1b[1;31m[ERROR]\x1b[0m Failed to load topic list: " + err);
     });
   </script>
 </body>

@@ -19,6 +19,7 @@ type Config struct {
 	DefaultTopic          string
 	DefaultRate           int
 	DemoMode              bool
+	DemoRate              int // demo records per second per topic (load testing)
 	AuthPassword          string
 	AuthPasswordGenerated bool
 }
@@ -67,6 +68,7 @@ func Load() Config {
 		DefaultTopic:          defaultTopic,
 		DefaultRate:           getEnvInt("DEFAULT_RATE", 60),
 		DemoMode:              getEnvBool("DEMO_MODE", false),
+		DemoRate:              getEnvInt("DEMO_RATE", 25),
 		AuthPassword:          authPassword,
 		AuthPasswordGenerated: generated,
 	}
