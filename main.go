@@ -34,6 +34,11 @@ func main() {
 	hub := stream.NewHub(ctx, cfg.Brokers, cfg.DemoMode)
 
 	mux := http.NewServeMux()
+	assetServer := http.FileServer(http.FS(web.AssetsFS))
+	mux.HandleFunc("GET /assets/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		assetServer.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))

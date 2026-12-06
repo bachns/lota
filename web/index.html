@@ -5,10 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LOTA · Real-time Log Tail Monitoring</title>
   <meta name="description" content="Real-time log tail monitoring system by Bach Nguyen" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" />
+  <link rel="stylesheet" href="/assets/xterm/xterm.min.css" />
+  <link rel="stylesheet" href="/assets/fonts/fonts.css" />
   <style>
     /*
      * UI colours are derived from the active terminal theme (see applyTheme()).
@@ -1004,9 +1002,9 @@
     <button id="zenExitBtn" class="zen-exit">Exit presentation (Esc)</button>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-webgl@0.18.0/lib/addon-webgl.min.js"></script>
+  <script src="/assets/xterm/xterm.min.js"></script>
+  <script src="/assets/xterm/addon-fit.min.js"></script>
+  <script src="/assets/xterm/addon-webgl.min.js"></script>
   <script>
     // ================================================================
     // Themes (popular dark schemes, as shipped with Tabby)
@@ -1073,23 +1071,22 @@
     };
 
     // ================================================================
-    // Fonts. `google` = Google Fonts family name (loaded lazily on selection).
+    // Fonts (100% offline: IBM Plex Mono is self-hosted; others use
+    // locally installed system fonts with fallback to IBM Plex Mono).
     // ================================================================
     const FONTS = {
-      "ibm-plex-mono": { name: "IBM Plex Mono", google: "IBM Plex Mono" },
-      "jetbrains-mono": { name: "JetBrains Mono", google: "JetBrains Mono" },
-      "fira-code": { name: "Fira Code", google: "Fira Code" },
-      "source-code-pro": { name: "Source Code Pro", google: "Source Code Pro" },
-      "roboto-mono": { name: "Roboto Mono", google: "Roboto Mono" },
-      "ubuntu-mono": { name: "Ubuntu Mono", google: "Ubuntu Mono" },
-      "inconsolata": { name: "Inconsolata", google: "Inconsolata" },
-      "geist-mono": { name: "Geist Mono", google: "Geist Mono" },
-      "red-hat-mono": { name: "Red Hat Mono", google: "Red Hat Mono" },
-      "noto-sans-mono": { name: "Noto Sans Mono", google: "Noto Sans Mono" },
-      "space-mono": { name: "Space Mono", google: "Space Mono" },
-      "system": { name: "System default", google: null },
+      "ibm-plex-mono": { name: "IBM Plex Mono (bundled)", family: "IBM Plex Mono", bundled: true },
+      "jetbrains-mono": { name: "JetBrains Mono (local)", family: "JetBrains Mono" },
+      "fira-code": { name: "Fira Code (local)", family: "Fira Code" },
+      "cascadia-code": { name: "Cascadia Code (local)", family: "Cascadia Code" },
+      "source-code-pro": { name: "Source Code Pro (local)", family: "Source Code Pro" },
+      "consolas": { name: "Consolas (local)", family: "Consolas" },
+      "menlo": { name: "Menlo (local)", family: "Menlo" },
+      "ubuntu-mono": { name: "Ubuntu Mono (local)", family: "Ubuntu Mono" },
+      "dejavu-sans-mono": { name: "DejaVu Sans Mono (local)", family: "DejaVu Sans Mono" },
+      "system": { name: "System default", family: null },
     };
-    const FALLBACK_FONTS = 'Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
+    const FALLBACK_FONTS = '"IBM Plex Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
 
     const DEFAULT_APPEARANCE = { theme: "lota", font: "ibm-plex-mono", fontSize: 13, lineHeight: 1.3 };
     const STORAGE_KEY = "lota.appearance";
@@ -1118,32 +1115,19 @@
 
     function fontStack(fontKey) {
       const f = FONTS[fontKey];
-      return f.google ? `"${f.google}", ${FALLBACK_FONTS}` : `ui-monospace, SFMono-Regular, ${FALLBACK_FONTS}`;
+      return f && f.family ? `"${f.family}", ${FALLBACK_FONTS}` : `ui-monospace, SFMono-Regular, ${FALLBACK_FONTS}`;
     }
 
-    const loadedFontLinks = new Set();
     async function ensureFontLoaded(fontKey) {
       const f = FONTS[fontKey];
-      if (!f || !f.google) return;
-      if (!loadedFontLinks.has(fontKey)) {
-        loadedFontLinks.add(fontKey);
-        const link = document.createElement("link");
-        link.rel = "stylesheet";
-        link.href = "https://fonts.googleapis.com/css2?family=" +
-          encodeURIComponent(f.google).replace(/%20/g, "+") + ":wght@400;700&display=swap";
-        await new Promise((resolve) => {
-          link.onload = resolve;
-          link.onerror = resolve;
-          document.head.appendChild(link);
-        });
-      }
+      if (!f || !f.bundled || !document.fonts) return;
       try {
         await Promise.all([
-          document.fonts.load(`400 16px "${f.google}"`),
-          document.fonts.load(`700 16px "${f.google}"`),
+          document.fonts.load(`400 16px "${f.family}"`),
+          document.fonts.load(`700 16px "${f.family}"`),
         ]);
       } catch (_) {
-        // Font failed to load (offline...) -> browser uses the fallback stack.
+        // Fallback stack will be used automatically.
       }
     }
 
