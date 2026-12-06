@@ -53,10 +53,10 @@
       margin-bottom: 22px;
     }
     .logo {
-      width: 10px;
-      height: 22px;
-      background: var(--accent);
+      width: 28px;
+      height: 28px;
       flex: none;
+      display: block;
     }
     .brand-name {
       font-family: var(--mono);
@@ -158,7 +158,13 @@
 <body>
   <main class="card">
     <div class="brand">
-      <span class="logo" aria-hidden="true"></span>
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="6" y="8" width="32" height="8" rx="2" fill="var(--muted)" opacity="0.65"/>
+        <rect x="6" y="20" width="46" height="8" rx="2" fill="var(--text)" opacity="0.82"/>
+        <rect x="6" y="32" width="28" height="8" rx="2" fill="var(--text)" opacity="0.82"/>
+        <rect x="6" y="44" width="12" height="12" rx="2" fill="var(--accent)"/>
+        <rect x="22" y="44" width="36" height="12" rx="2" fill="var(--accent)"/>
+      </svg>
       <div>
         <div class="brand-name">LOTA</div>
         <div class="brand-sub">Real-time log tail monitoring system by Bach Nguyen</div>
