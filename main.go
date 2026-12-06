@@ -40,6 +40,18 @@ func main() {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		assetServer.ServeHTTP(w, r)
 	})
+	// Browsers request /favicon.ico on their own (even on the login page), so it
+	// is served from the embedded brand assets and needs no session.
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		data, err := web.AssetsFS.ReadFile("assets/brand/favicon.ico")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/x-icon")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write(data)
+	})
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
