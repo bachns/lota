@@ -14,25 +14,61 @@
   <link rel="stylesheet" href="/assets/fonts/fonts.css" />
   <style>
     /*
-     * UI colours are derived from the active terminal theme (see applyTheme()).
-     * --bg/--text/--accent/... are set from JS; intermediate tones use color-mix.
+     * LOTA design language v2.1 (Console profile) — see the lota-design skill.
+     * Six UI seeds per theme are set from JS (applyTheme(), UI_SEEDS); they are tuned
+     * for WCAG AA and kept apart from the accent, so they may differ from the ANSI
+     * colours the terminal uses. Every other tone is derived with color-mix().
      */
     :root {
       --bg: #1b1a17;
       --text: #d6d0c4;
       --accent: #e5a04a;
       --green: #9ab37a;
-      --amber: #dcb062;
-      --red: #d36a4e;
+      --amber: #dbc95d;   /* warning: yellow ochre, kept apart from the amber accent */
+      --red: #e1765a;
       --panel: color-mix(in srgb, var(--bg) 90%, var(--text));
       --surface: color-mix(in srgb, var(--bg) 95%, var(--text));
       --btn: color-mix(in srgb, var(--bg) 84%, var(--text));
       --btn-hover: color-mix(in srgb, var(--bg) 74%, var(--text));
       --border: color-mix(in srgb, var(--bg) 80%, var(--text));
-      --muted: color-mix(in srgb, var(--text) 62%, var(--bg));
-      --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
+      --muted: color-mix(in srgb, var(--text) 70%, var(--bg));
+      --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+      --accent-wash: color-mix(in srgb, var(--accent) 7%, var(--surface));
+      --accent-line: color-mix(in srgb, var(--accent) 45%, var(--border));
+      --tint-fill: 9%;
+      --tint-line: 38%;
+      --shadow-pop: 0 10px 26px rgba(0, 0, 0, 0.36);
       --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       --sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+      /* 7-step type scale (Console body = --fs-sm) */
+      --fs-xs: 11px;
+      --fs-sm: 12px;
+      --fs-md: 13px;
+      --fs-lg: 15px;
+      --fs-xl: 18px;
+      --ls-caps: 0.06em;   /* caps only on eyebrows and table headers */
+      --icon-stroke: 1.75;
+    }
+
+    /* Scroll edges: colourless fade on the edge that still has content (progressive) */
+    @property --fade-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
+    @property --fade-bottom { syntax: "<length>"; inherits: false; initial-value: 0px; }
+    @keyframes lota-scroll-edges {
+      0%   { --fade-top: 0px;  --fade-bottom: 18px; }
+      6%   { --fade-top: 18px; --fade-bottom: 18px; }
+      94%  { --fade-top: 18px; --fade-bottom: 18px; }
+      100% { --fade-top: 18px; --fade-bottom: 0px; }
+    }
+    @supports (animation-timeline: scroll()) {
+      .menu-list, .fp-list {
+        -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%);
+        mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%);
+        animation: lota-scroll-edges linear both;
+        animation-timeline: scroll(self);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
     }
 
     * { box-sizing: border-box; }
@@ -65,7 +101,7 @@
       border-bottom: 1px solid var(--border);
       position: relative;
       z-index: 20;
-      font-size: 12px;
+      font-size: var(--fs-sm);
     }
     .app.zen .topbar { display: none; }
 
@@ -75,7 +111,7 @@
       flex: none;
       stroke: currentColor;
       fill: none;
-      stroke-width: 2;
+      stroke-width: var(--icon-stroke);
       stroke-linecap: round;
       stroke-linejoin: round;
     }
@@ -102,7 +138,7 @@
     }
     .brand-name {
       font-family: var(--mono);
-      font-size: 16px;
+      font-size: var(--fs-lg);
       font-weight: 600;
       letter-spacing: 3px;
       white-space: nowrap;
@@ -112,9 +148,9 @@
       flex-direction: column;
       padding-left: 11px;
       border-left: 1px solid var(--border);
-      font-size: 10px;
+      font-size: var(--fs-xs);
       line-height: 1.3;
-      letter-spacing: 0.15px;
+      letter-spacing: 0;
       color: var(--muted);
       white-space: nowrap;
     }
@@ -138,22 +174,20 @@
       align-items: center;
       gap: 7px;
       height: 24px;
-      padding: 0 10px 0 9px;
-      border-radius: 4px;
+      padding: 0 9px 0 8px;
+      border-radius: 2px;
       flex: none;
       font-family: var(--mono);
-      font-size: 10.5px;
-      font-weight: 600;
-      letter-spacing: 1px;
-      text-transform: uppercase;
+      font-size: var(--fs-xs);
+      font-weight: 500;
       color: var(--c);
-      background: color-mix(in srgb, var(--c) 13%, transparent);
-      border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+      background: color-mix(in srgb, var(--c) 12%, transparent);
       white-space: nowrap;
     }
     .status-chip .dot {
       width: 6px;
       height: 6px;
+      border-radius: 1px;
       background: var(--c);
     }
     .status-chip.live { --c: var(--green); }
@@ -191,7 +225,7 @@
       border: 1px solid var(--border);
       border-radius: 4px;
       color: var(--text);
-      font-size: 12px;
+      font-size: var(--fs-sm);
       font-weight: 600;
       cursor: pointer;
       transition: border-color 0.15s, background 0.15s;
@@ -199,7 +233,7 @@
     .picker-btn:hover { background: var(--btn); }
     .picker-btn .count {
       font-family: var(--mono);
-      font-size: 11px;
+      font-size: var(--fs-xs);
       font-weight: 500;
       color: var(--muted);
       padding: 1px 6px;
@@ -233,9 +267,9 @@
       padding: 10px 12px 8px;
       color: var(--muted);
       font-family: var(--mono);
-      font-size: 10.5px;
+      font-size: var(--fs-xs);
       font-weight: 500;
-      letter-spacing: 1px;
+      letter-spacing: var(--ls-caps);
       text-transform: uppercase;
       border-bottom: 1px solid var(--border);
     }
@@ -244,7 +278,7 @@
       border: none;
       background: transparent;
       color: var(--accent);
-      font-size: 11px;
+      font-size: var(--fs-xs);
       font-weight: 600;
       padding: 2px 6px;
       border-radius: 3px;
@@ -269,7 +303,7 @@
       background: transparent;
       color: var(--text);
       font-family: var(--mono);
-      font-size: 12px;
+      font-size: var(--fs-sm);
       text-align: left;
       cursor: pointer;
     }
@@ -293,7 +327,7 @@
     }
     .topics-empty {
       color: var(--muted);
-      font-size: 12px;
+      font-size: var(--fs-sm);
       font-style: italic;
       padding-left: 2px;
       white-space: nowrap;
@@ -322,7 +356,7 @@
       background: var(--surface);
       color: var(--muted);
       border-radius: 3px;
-      font-size: 11.5px;
+      font-size: var(--fs-sm);
       font-family: var(--mono);
       cursor: pointer;
       transition: color 0.15s, border-color 0.15s, background 0.15s;
@@ -338,8 +372,8 @@
     .pill:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
     .pill.active {
       color: var(--text);
-      background: color-mix(in srgb, var(--accent) 9%, var(--surface));
-      border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+      background: var(--accent-wash);
+      border-color: var(--accent-line);
     }
     .pill.active::before {
       background: var(--accent);
@@ -395,7 +429,7 @@
       border: 1px solid var(--border);
       color: var(--text);
       border-radius: 4px;
-      font-size: 12px;
+      font-size: var(--fs-sm);
       font-family: inherit;
       outline: none;
       transition: border-color 0.15s, box-shadow 0.15s, width 0.2s;
@@ -492,10 +526,11 @@
       transform: translate(-50%, -3px);
       padding: 5px 8px;
       border-radius: 3px;
-      background: color-mix(in srgb, var(--panel) 70%, #000);
+      background: var(--panel);
       border: 1px solid var(--border);
+      box-shadow: var(--shadow-pop);
       color: var(--text);
-      font-size: 11px;
+      font-size: var(--fs-xs);
       font-weight: 500;
       white-space: nowrap;
       pointer-events: none;
@@ -533,7 +568,7 @@
     }
     .stats .num {
       font-family: var(--mono);
-      font-size: 13px;
+      font-size: var(--fs-md);
       font-weight: 700;
       color: var(--text);
       min-width: 3ch;
@@ -542,7 +577,7 @@
     }
     .stats .unit {
       color: var(--muted);
-      font-size: 10.5px;
+      font-size: var(--fs-xs);
     }
 
     /* Responsive */
@@ -566,6 +601,12 @@
       .controls { margin-left: auto; }
       .divider { display: none; }
     }
+    @media (max-width: 600px) {
+      /* Phones: controls wrap onto their own rows; nothing is clipped or widens the page */
+      .controls { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; min-width: 0; }
+      .search { flex: 1 1 100%; }
+      .search input, .search input:focus { width: 100%; }
+    }
 
     button.btn {
       height: 28px;
@@ -574,7 +615,7 @@
       border: 1px solid var(--border);
       color: var(--text);
       border-radius: 3px;
-      font-size: 12px;
+      font-size: var(--fs-sm);
       cursor: pointer;
       transition: background 0.15s ease;
     }
@@ -596,16 +637,15 @@
       border: 1px solid var(--border);
       border-radius: 4px;
       box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
-      font-size: 12px;
+      font-size: var(--fs-sm);
     }
     .settings-panel.open {
       display: block;
     }
     .settings-panel h3 {
       margin: 0 0 12px;
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 0.3px;
+      font-size: var(--fs-md);
+      font-weight: 600;
     }
     .field {
       display: flex;
@@ -656,7 +696,7 @@
       align-items: center;
       gap: 8px;
       color: var(--muted);
-      font-size: 11px;
+      font-size: var(--fs-xs);
     }
     /* ---------- Fields panel ---------- */
     .fields-panel {
@@ -677,7 +717,7 @@
     .fp-hint {
       margin: 0 0 10px;
       color: var(--muted);
-      font-size: 11px;
+      font-size: var(--fs-xs);
       line-height: 1.4;
     }
     .fp-hint b { color: var(--text); font-weight: 500; }
@@ -688,8 +728,8 @@
       margin: 0 0 6px;
       color: var(--muted);
       font-family: var(--mono);
-      font-size: 10.5px;
-      letter-spacing: 1px;
+      font-size: var(--fs-xs);
+      letter-spacing: var(--ls-caps);
       text-transform: uppercase;
     }
     .fp-title button {
@@ -697,7 +737,7 @@
       background: transparent;
       color: var(--accent);
       font-family: var(--sans);
-      font-size: 11px;
+      font-size: var(--fs-xs);
       font-weight: 600;
       letter-spacing: 0;
       text-transform: none;
@@ -717,7 +757,7 @@
     }
     .fp-selected .empty {
       color: var(--muted);
-      font-size: 11px;
+      font-size: var(--fs-xs);
       padding: 3px 4px;
     }
     .chip {
@@ -725,14 +765,14 @@
       align-items: center;
       height: 22px;
       padding-left: 7px;
-      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-      background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+      border: 1px solid var(--accent-line);
+      background: var(--accent-wash);
       border-radius: 2px;
       font-family: var(--mono);
-      font-size: 11px;
+      font-size: var(--fs-xs);
       white-space: nowrap;
     }
-    .chip .n { color: var(--accent); margin-right: 6px; font-size: 10px; }
+    .chip .n { color: var(--accent); margin-right: 6px; font-size: var(--fs-xs); }
     .chip button {
       display: grid;
       place-items: center;
@@ -742,7 +782,7 @@
       border: none;
       background: transparent;
       color: var(--muted);
-      font-size: 11px;
+      font-size: var(--fs-xs);
       cursor: pointer;
     }
     .chip button:hover { color: var(--text); background: var(--btn); }
@@ -769,7 +809,7 @@
       background: transparent;
       color: var(--text);
       font-family: var(--mono);
-      font-size: 11.5px;
+      font-size: var(--fs-sm);
       text-align: left;
       cursor: pointer;
     }
@@ -799,13 +839,13 @@
     .fp-empty {
       padding: 18px 10px;
       color: var(--muted);
-      font-size: 11.5px;
+      font-size: var(--fs-sm);
       text-align: center;
     }
 
     kbd {
       font-family: var(--mono);
-      font-size: 10px;
+      font-size: var(--fs-xs);
       padding: 1px 4px;
       border: 1px solid var(--border);
       border-radius: 2px;
@@ -831,14 +871,14 @@
       top: 12px;
       right: 16px;
       z-index: 50;
-      background: color-mix(in srgb, var(--panel) 85%, transparent);
+      background: var(--panel);
       border: 1px solid var(--border);
+      box-shadow: var(--shadow-pop);
       color: var(--text);
       padding: 6px 12px;
       border-radius: 3px;
-      font-size: 12px;
+      font-size: var(--fs-sm);
       cursor: pointer;
-      backdrop-filter: blur(4px);
     }
     .app.zen .zen-exit {
       display: block;
@@ -1198,6 +1238,27 @@
     fitAddon.fit();
     window.addEventListener("resize", () => fitAddon.fit());
 
+    // UI seeds (lota-design v2.1): tuned for WCAG AA on every surface and kept at
+    // least ΔE 25 from the accent. The terminal keeps the theme's ANSI colours.
+    const UI_SEEDS = {
+      "lota": { text: "#d6d0c4", accent: "#e5a04a", green: "#9ab37a", amber: "#dbc95d", red: "#e1765a" },
+      "tabby": { text: "#cacaca", accent: "#a5c7ff", green: "#b1e969", amber: "#ebd99c", red: "#ff615a" },
+      "dracula": { text: "#f8f8f2", accent: "#d6acff", green: "#50fa7b", amber: "#f1fa8c", red: "#fd8a84" },
+      "one-dark": { text: "#bdc4d1", accent: "#4dc4ff", green: "#98c379", amber: "#e5c07b", red: "#f9828b", muted: 80 },
+      "monokai": { text: "#f8f8f2", accent: "#82e5f8", green: "#a6e22e", amber: "#f4bf75", red: "#fd809c" },
+      "nord": { text: "#d8dee9", accent: "#96b6d7", green: "#a3be8c", amber: "#ebcb8b", red: "#fb979f", muted: 76 },
+      "solarized-dark": { text: "#b1bfbf", accent: "#4ba4e9", green: "#93a823", amber: "#c49823", red: "#fe7266", muted: 80 },
+      "gruvbox-dark": { text: "#ebdbb2", accent: "#89ab9e", green: "#aaaa35", amber: "#d79921", red: "#fe7f6f" },
+      "tokyo-night": { text: "#c0caf5", accent: "#8db0ff", green: "#9ece6a", amber: "#e0af68", red: "#f7768e" },
+      "catppuccin-mocha": { text: "#cdd6f4", accent: "#74a8fc", green: "#a6e3a1", amber: "#f9e2af", red: "#f38ba8" },
+      "github-dark": { text: "#c9d1d9", accent: "#79c0ff", green: "#3fb950", amber: "#d29922", red: "#ff7b72" },
+      "material": { text: "#eeffff", accent: "#9cbcff", green: "#c3e88d", amber: "#ffcb6b", red: "#ff949d" },
+      "night-owl": { text: "#d6deeb", accent: "#82aaff", green: "#22da6e", amber: "#addb67", red: "#f65a56" },
+      "ayu-dark": { text: "#bfbdb6", accent: "#59c2ff", green: "#7fd962", amber: "#f9af4f", red: "#ea6c73" },
+      "cobalt2": { text: "#ffffff", accent: "#8bb7fd", green: "#38de21", amber: "#ffe50a", red: "#ff9993" },
+      "tomorrow-night": { text: "#c5c8c6", accent: "#7aa6da", green: "#b5bd68", amber: "#f0c674", red: "#e27a79", muted: 72 },
+    };
+
     // ================================================================
     // Apply appearance
     // ================================================================
@@ -1205,12 +1266,15 @@
       const t = THEMES[key];
       term.options.theme = t;
       const root = document.documentElement.style;
+      const ui = UI_SEEDS[key] || {};
       root.setProperty("--bg", t.background);
-      root.setProperty("--text", t.foreground);
-      root.setProperty("--accent", t.accent || t.brightBlue);
-      root.setProperty("--green", t.green);
-      root.setProperty("--amber", t.yellow);
-      root.setProperty("--red", t.red);
+      root.setProperty("--text", ui.text || t.foreground);
+      root.setProperty("--accent", ui.accent || t.accent || t.brightBlue);
+      root.setProperty("--green", ui.green || t.green);
+      root.setProperty("--amber", ui.amber || t.yellow);
+      root.setProperty("--red", ui.red || t.red);
+      if (ui.muted) root.setProperty("--muted", `color-mix(in srgb, var(--text) ${ui.muted}%, var(--bg))`);
+      else root.removeProperty("--muted");
 
       themeSwatches.style.background = t.background;
       themeSwatches.innerHTML = "";
