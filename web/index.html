@@ -3,29 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LOTA · Real-time Log Tail Monitoring</title>
+  <title>XELO · Real-time Log Tail Monitoring</title>
   <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
   <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" />
   <link rel="manifest" href="/assets/brand/site.webmanifest" />
-  <meta name="theme-color" content="#1b1a17" />
+  <meta name="theme-color" content="#011627" />
   <meta name="description" content="Real-time log tail monitoring system by Bach Nguyen" />
   <link rel="stylesheet" href="/assets/xterm/xterm.min.css" />
   <link rel="stylesheet" href="/assets/fonts/fonts.css" />
   <style>
     /*
-     * LOTA design language v2.1 (Console profile) — see the lota-design skill.
+     * XELO design language v2.1 (Console profile) — see the lota-design skill.
      * Six UI seeds per theme are set from JS (applyTheme(), UI_SEEDS); they are tuned
      * for WCAG AA and kept apart from the accent, so they may differ from the ANSI
      * colours the terminal uses. Every other tone is derived with color-mix().
      */
     :root {
-      --bg: #1b1a17;
-      --text: #d6d0c4;
-      --accent: #e5a04a;
-      --green: #9ab37a;
-      --amber: #dbc95d;   /* warning: yellow ochre, kept apart from the amber accent */
-      --red: #e1765a;
+      --bg: #011627;      /* default theme: Night Owl (see UI_SEEDS) */
+      --text: #d6deeb;
+      --accent: #82aaff;
+      --green: #22da6e;
+      --amber: #addb67;
+      --red: #f65a56;
       --panel: color-mix(in srgb, var(--bg) 90%, var(--text));
       --surface: color-mix(in srgb, var(--bg) 95%, var(--text));
       --btn: color-mix(in srgb, var(--bg) 84%, var(--text));
@@ -53,7 +53,7 @@
     /* Scroll edges: colourless fade on the edge that still has content (progressive) */
     @property --fade-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
     @property --fade-bottom { syntax: "<length>"; inherits: false; initial-value: 0px; }
-    @keyframes lota-scroll-edges {
+    @keyframes xelo-scroll-edges {
       0%   { --fade-top: 0px;  --fade-bottom: 18px; }
       6%   { --fade-top: 18px; --fade-bottom: 18px; }
       94%  { --fade-top: 18px; --fade-bottom: 18px; }
@@ -63,7 +63,7 @@
       .menu-list, .fp-list {
         -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%);
         mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%);
-        animation: lota-scroll-edges linear both;
+        animation: xelo-scroll-edges linear both;
         animation-timeline: scroll(self);
       }
     }
@@ -897,7 +897,7 @@
           <rect x="22" y="44" width="36" height="12" rx="2" fill="var(--accent)"/>
         </svg>
         <div class="brand-text">
-          <span class="brand-name">LOTA</span>
+          <span class="brand-name">XELO</span>
           <span class="brand-desc" aria-label="Real-time log tail monitoring system by Bach Nguyen">
             <span>Real-time log tail monitoring</span>
             <span>system by <em>Bach Nguyen</em></span>
@@ -1071,7 +1071,10 @@
     }
 
     const THEMES = {
-      "lota": { ...scheme("LOTA Graphite (default)", "#1b1a17", "#d6d0c4", [
+      "night-owl": scheme("Night Owl (default)", "#011627", "#d6deeb", [
+        "#0b2942", "#ef5350", "#22da6e", "#addb67", "#82aaff", "#c792ea", "#21c7a8", "#ffffff",
+        "#637777", "#ef5350", "#22da6e", "#ffeb95", "#82aaff", "#c792ea", "#7fdbca", "#ffffff"]),
+      "null-graphite": { ...scheme("NULL Graphite", "#1b1a17", "#d6d0c4", [
         "#2a2824", "#d36a4e", "#9ab37a", "#dcb062", "#7c9cb8", "#b58aa5", "#7fae9f", "#cfc8ba",
         "#77716a", "#e5826a", "#b0c88f", "#ebc57c", "#97b3cc", "#c9a2bb", "#98c4b5", "#f1ebdf"]), accent: "#e5a04a" },
       "tabby": scheme("Tabby Default", "#171717", "#cacaca", [
@@ -1107,9 +1110,6 @@
       "material": scheme("Material", "#263238", "#eeffff", [
         "#37474f", "#ff5370", "#c3e88d", "#ffcb6b", "#82aaff", "#c792ea", "#89ddff", "#eeffff",
         "#546e7a", "#ff6e85", "#d4f0a8", "#ffd88f", "#9cbcff", "#d5a8f0", "#a8e6ff", "#ffffff"]),
-      "night-owl": scheme("Night Owl", "#011627", "#d6deeb", [
-        "#0b2942", "#ef5350", "#22da6e", "#addb67", "#82aaff", "#c792ea", "#21c7a8", "#ffffff",
-        "#637777", "#ef5350", "#22da6e", "#ffeb95", "#82aaff", "#c792ea", "#7fdbca", "#ffffff"]),
       "ayu-dark": scheme("Ayu Dark", "#0b0e14", "#bfbdb6", [
         "#1e232b", "#ea6c73", "#7fd962", "#f9af4f", "#53bdfa", "#cda1fa", "#90e1c6", "#c7c7c7",
         "#686868", "#f07178", "#aad94c", "#ffb454", "#59c2ff", "#d2a6ff", "#95e6cb", "#ffffff"]),
@@ -1139,8 +1139,17 @@
     };
     const FALLBACK_FONTS = '"IBM Plex Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace';
 
-    const DEFAULT_APPEARANCE = { theme: "lota", font: "ibm-plex-mono", fontSize: 13, lineHeight: 1.3 };
-    const STORAGE_KEY = "lota.appearance";
+    // One-time migration of preferences saved under the old product name (LOTA).
+    try {
+      for (const k of ["appearance", "view", "fields"]) {
+        const old = localStorage.getItem("lota." + k);
+        if (old !== null && localStorage.getItem("xelo." + k) === null) localStorage.setItem("xelo." + k, old);
+        localStorage.removeItem("lota." + k);
+      }
+    } catch (_) {}
+
+    const DEFAULT_APPEARANCE = { theme: "night-owl", font: "ibm-plex-mono", fontSize: 13, lineHeight: 1.3 };
+    const STORAGE_KEY = "xelo.appearance";
 
     function loadAppearance() {
       try {
@@ -1241,7 +1250,7 @@
     // UI seeds (lota-design v2.1): tuned for WCAG AA on every surface and kept at
     // least ΔE 25 from the accent. The terminal keeps the theme's ANSI colours.
     const UI_SEEDS = {
-      "lota": { text: "#d6d0c4", accent: "#e5a04a", green: "#9ab37a", amber: "#dbc95d", red: "#e1765a" },
+      "null-graphite": { text: "#d6d0c4", accent: "#e5a04a", green: "#9ab37a", amber: "#dbc95d", red: "#e1765a" },
       "tabby": { text: "#cacaca", accent: "#a5c7ff", green: "#b1e969", amber: "#ebd99c", red: "#ff615a" },
       "dracula": { text: "#f8f8f2", accent: "#d6acff", green: "#50fa7b", amber: "#f1fa8c", red: "#fd8a84" },
       "one-dark": { text: "#bdc4d1", accent: "#4dc4ff", green: "#98c379", amber: "#e5c07b", red: "#f9828b", muted: 80 },
@@ -1535,8 +1544,8 @@
     //   fields re-picked) at any time and the recent history re-rendered.
     // ================================================================
     const VIEWS = { formatted: "Formatted", fields: "Fields", json: "JSON", pretty: "JSON pretty" };
-    const VIEW_KEY = "lota.view";
-    const FIELDS_KEY = "lota.fields";
+    const VIEW_KEY = "xelo.view";
+    const FIELDS_KEY = "xelo.fields";
     const MAX_RECORDS = 1500;
     const AUTO_FIELDS = 8;
 

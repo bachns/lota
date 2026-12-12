@@ -16,7 +16,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
 
-	"lota/internal/formatter"
+	"xelo/internal/formatter"
 )
 
 // Event is one consumed record on its way to subscribers.

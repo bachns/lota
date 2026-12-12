@@ -11,7 +11,7 @@ import (
 func TestBrandAssetsEmbedded(t *testing.T) {
 	for _, name := range []string{
 		"favicon.svg", "favicon.ico", "apple-touch-icon.png", "icon-192.png", "icon-512.png",
-		"lota-mark.svg", "lota-logo-dark.svg", "lota-logo-light.svg", "site.webmanifest",
+		"xelo-mark.svg", "xelo-logo-dark.svg", "xelo-logo-light.svg", "site.webmanifest",
 	} {
 		data, err := AssetsFS.ReadFile("assets/brand/" + name)
 		if err != nil || len(data) == 0 {

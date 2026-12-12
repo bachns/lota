@@ -1,4 +1,4 @@
-module lota
+module xelo
 
 go 1.23
 

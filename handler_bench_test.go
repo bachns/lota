@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"lota/internal/config"
-	"lota/internal/stream"
+	"xelo/internal/config"
+	"xelo/internal/stream"
 )
 
 type countingWriter struct {

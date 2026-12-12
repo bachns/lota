@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	CookieName = "lota_session"
+	CookieName = "xelo_session"
 	SessionTTL = 7 * 24 * time.Hour
 
 	// Unambiguous alphanumeric alphabet (excludes 0/O, 1/l/I).
