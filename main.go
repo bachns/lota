@@ -12,10 +12,10 @@ import (
 	"syscall"
 	"time"
 
-	"lota/internal/auth"
-	"lota/internal/config"
-	"lota/internal/stream"
-	"lota/web"
+	"xelo/internal/auth"
+	"xelo/internal/config"
+	"xelo/internal/stream"
+	"xelo/web"
 )
 
 func main() {
@@ -154,7 +154,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("lota listening on %s (default_topic=%s, demo=%v)", cfg.ListenAddr, cfg.DefaultTopic, cfg.DemoMode)
+		log.Printf("xelo listening on %s (default_topic=%s, demo=%v)", cfg.ListenAddr, cfg.DefaultTopic, cfg.DemoMode)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("server error: %v", err)
 		}

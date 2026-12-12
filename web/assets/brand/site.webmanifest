@@ -1,6 +1,6 @@
 {
-  "name": "LOTA",
-  "short_name": "LOTA",
+  "name": "XELO",
+  "short_name": "XELO",
   "description": "Real-time log tail monitoring system by Bach Nguyen",
   "start_url": "/",
   "display": "standalone",

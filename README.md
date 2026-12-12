@@ -1,18 +1,18 @@
-# LOTA
+# XELO
 
 > Real-time log tail monitoring system
 
-LOTA is a tool for monitoring, filtering, searching and visualizing logs in real time. It tails Redpanda topics as logs arrive and streams them to the browser over SSE (Server-Sent Events). There they are shown in a fast, colorized terminal view (`xterm.js` + WebGL).
+XELO is a tool for monitoring, filtering, searching and visualizing logs in real time. It tails Redpanda topics as logs arrive and streams them to the browser over SSE (Server-Sent Events). There they are shown in a fast, colorized terminal view (`xterm.js` + WebGL).
 
 - **Monitor**: follow several topics live in one screen, with throughput (msg/s) and a status indicator.
 - **Filter & search**: narrow the stream instantly by any value in a record, including nested and hidden fields.
 - **Visualize**: color-coded HTTP status, latency and topics; switch between formatted lines, aligned fields and JSON; pick the fields that matter for each topic.
 
-![LOTA tailing several topics live and cycling through the Formatted, Fields, JSON and JSON pretty views](docs/media/lota-preview.gif)
+![XELO tailing several topics live and cycling through the Formatted, Fields, JSON and JSON pretty views](docs/media/xelo-preview.gif)
 
-▶ **[Watch the full walkthrough video (MP4, 42 s)](docs/media/lota-preview.mp4)**: picking topics, filtering, appearance settings, presentation mode, the field picker and all four view modes.
+▶ **[Watch the full walkthrough video (MP4, 45 s)](docs/media/xelo-preview.mp4)**: picking topics, filtering, appearance settings, presentation mode, the field picker and all four view modes.
 
-![LOTA main screen: four topics tailed at once, colorized by topic, HTTP status and latency](docs/media/01-overview.png)
+![XELO main screen: four topics tailed at once, colorized by topic, HTTP status and latency](docs/media/01-overview.png)
 
 ## Key Features
 - **Safe (read-only):** No web shell / PTY is exposed; only topics on the allowlist (`ALLOWED_TOPICS`) can be read.
@@ -25,7 +25,7 @@ LOTA is a tool for monitoring, filtering, searching and visualizing logs in real
   - `JSON pretty`: multi-line, indented JSON.
 - **Choose fields to watch (`S`):** The *Fields* panel auto-detects fields from the live log stream (including nested fields such as `extra.host`) and is configured per topic: tick to select, reorder, search, or type a path and press `Enter` to add a field that hasn't appeared yet. Applies to the `Fields`, `JSON`, and `JSON pretty` modes; if no field is selected, all fields are shown. Selections are saved in the browser.
 - **Filter on any value:** The filter box searches all values of the JSON record (including nested or hidden fields).
-- **Appearance customization (`T`):** 16 dark themes (default LOTA Graphite; plus Tabby Default, Dracula, One Dark, Monokai, Nord, Solarized Dark, Gruvbox Dark, Tokyo Night, Catppuccin Mocha, GitHub Dark, Material, Night Owl, Ayu Dark, Cobalt2, Tomorrow Night...), 12 monospace fonts (default IBM Plex Mono; JetBrains Mono, Fira Code...), font size (`+` / `-`, `0` to reset) and line spacing. Preferences are saved in the browser (localStorage).
+- **Appearance customization (`T`):** 16 dark themes (default Night Owl; plus NULL Graphite, Tabby Default, Dracula, One Dark, Monokai, Nord, Solarized Dark, Gruvbox Dark, Tokyo Night, Catppuccin Mocha, GitHub Dark, Material, Ayu Dark, Cobalt2, Tomorrow Night...), 12 monospace fonts (default IBM Plex Mono; JetBrains Mono, Fira Code...), font size (`+` / `-`, `0` to reset) and line spacing. Preferences are saved in the browser (localStorage).
 
 ## Screenshots
 
@@ -53,7 +53,7 @@ LOTA is a tool for monitoring, filtering, searching and visualizing logs in real
 ## Quick Start with Docker Compose
 
 ```bash
-cd lota
+cd xelo
 docker compose up -d --build
 ```
 
@@ -62,7 +62,7 @@ Then open your browser at: `http://<server-ip>:8080`
 ## Try It with Sample Data (no Redpanda connection required)
 
 ```bash
-docker run --rm -p 8080:8080 -e DEMO_MODE=true lota:latest
+docker run --rm -p 8080:8080 -e DEMO_MODE=true xelo:latest
 ```
 
 ## Environment Variables

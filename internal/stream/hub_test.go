@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"lota/internal/formatter"
+	"xelo/internal/formatter"
 )
 
 func TestHubDemoBroadcast(t *testing.T) {

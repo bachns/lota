@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"lota/internal/auth"
+	"xelo/internal/auth"
 )
 
 const DefaultExcludedTopics = "_*,connect-*"
