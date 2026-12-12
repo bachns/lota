@@ -8,14 +8,14 @@
   <link rel="icon" href="/favicon.ico" sizes="48x48" />
   <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" />
   <link rel="manifest" href="/assets/brand/site.webmanifest" />
-  <meta name="theme-color" content="#1b1a17" />
+  <meta name="theme-color" content="#011627" />
   <link rel="stylesheet" href="/assets/fonts/fonts.css" />
   <style>
     :root {
-      --bg: #1b1a17;
-      --text: #d6d0c4;
-      --accent: #e5a04a;
-      --red: #e1765a;
+      --bg: #011627;      /* default theme: Night Owl (UI_SEEDS in index.html) */
+      --text: #d6deeb;
+      --accent: #82aaff;
+      --red: #f65a56;
       --panel: color-mix(in srgb, var(--bg) 90%, var(--text));
       --surface: color-mix(in srgb, var(--bg) 95%, var(--text));
       --border: color-mix(in srgb, var(--bg) 80%, var(--text));
@@ -155,7 +155,7 @@
       border: none;
       border-radius: 4px;
       background: var(--accent);
-      color: #1b1a17;
+      color: var(--bg);
       font-family: var(--sans);
       font-size: var(--fs-md);
       font-weight: 600;
